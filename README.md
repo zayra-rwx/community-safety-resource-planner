@@ -1,76 +1,107 @@
-# Community Safety Resource Planner - data cleaning
+# Community Safety Resource Planner: Streetlight Assessment
 
-## Project vision
+- **Live app:** https://community-safety-resource-planner-dso576.streamlit.app/ (no sign-in needed)
+- **Demo video (4:05, with subtitles):** https://drive.google.com/file/d/11IM9l-sum0Tx78rnS_JavcsQW43WmbPW/view?usp=sharing
 
-The confirmed vision is to help a City of Los Angeles street-lighting
-program manager identify areas with recurring nighttime reported offenses for
-further on-site lighting assessment. The results are a screening tool, not
-evidence that lighting caused an offense or that a specific lighting project
-should be approved.
+## Intended users and decision
 
-## Data sources and versions
+The dashboard is for an LA Bureau of Street Lighting program manager deciding which
+LAPD reporting districts should receive on-site lighting assessments first. It ranks
+districts by how often and how consistently nighttime offenses are reported there.
 
-- City of Los Angeles, LAPD NIBRS Offenses Dataset, local download dated
-  2026-09-09: `export.csv%3FaccessType=DOWNLOAD.csv`.
-- City of Los Angeles, Crime Data from 2020 to 2024, local download dated
-  2026-09-09: `export.csv%3FaccessType=DOWNLOAD (1).csv`.
+Reported-offense patterns identify places for further assessment. They do not
+establish that lighting conditions caused offenses or that additional lighting will
+reduce them.
 
-The original CSV files are stored outside this repository and are never
-modified. NIBRS has one row per offense record (`UniqueNIBRNo`); one `CaseNo`
-can have multiple offense rows. Legacy has one row per `DR_NO` record and can
-store additional offense codes in `Crm Cd 2` through `Crm Cd 4`. The sources
-are cleaned and reported separately.
+## Data scope
 
-## Reproduce the submitted evidence
+- **Source:** [LAPD NIBRS Offenses Dataset](https://data.lacity.org/Public-Safety/LAPD-NIBRS-Offenses-Dataset/k7nn-b2ep)
+  from the City of Los Angeles open data portal.
+- **No random sample or row limit.** The app loads all 489,955 cleaned offense rows.
+- **Date subset:** metrics use offenses that occurred from January 1, 2025 through
+  September 19, 2026 (380,091 rows). Older records stay in the file but never
+  enter the metrics or the app's date range.
+- **Default results:** 179,209 nighttime offenses (18:00 through 05:59) across 1,164
+  reporting districts. Of those offenses, 178,921 have valid map coordinates.
+- **Map:** coordinates are rounded to 3 decimal places for display. Offenses without
+  valid coordinates still count for their district but do not appear on the map.
 
-Create an environment and install the listed dependencies:
+## Current limitations
 
-```text
+- **No streetlight data.** No approved asset file was available, so rankings use
+  reported-offense frequency and persistence only, and the map shows approximate
+  offense locations, not lighting conditions.
+- Reported offenses are not all actual offenses, and recent months can still receive
+  late reports. The newest month is partial.
+- No verified district population exists, so no population-adjusted rates are shown.
+- Some locations are approximate, and some two-digit district codes are area-level
+  entries ranked as recorded.
+- Recorded midnight (0000) may be a source convention for unknown times; it is kept
+  and flagged.
+- Rankings support assessment prioritization only. They are not predictions, danger
+  labels or enforcement recommendations.
+
+The app's **Methods and Data Quality** tab has the full list.
+
+## Run the dashboard
+
+Use Python 3.11 or later. From the repository root (Windows PowerShell; use
+`.venv/bin/python` on macOS/Linux):
+
+```powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -r requirements-phase3.txt
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Place the two unchanged source CSV files in `../dataset`, or pass their folder
-explicitly. Then run:
+The app opens at http://localhost:8501. It needs only three committed files:
+`data/processed/lapd_nibrs_offenses.parquet`, `reports/phase2/data_quality.json`
+and `reports/phase2/data_dictionary.csv`. The raw CSV is not needed to run it.
 
-```text
-.venv\Scripts\python clean_data.py
-```
+## Dashboard views
 
-For a different source folder:
+- **Priority Overview:** ranked districts, totals, an approximate offense map, and
+  the worklist CSV and metadata downloads.
+- **District Evidence:** one district's monthly counts, persistence, and offense and
+  premise composition.
+- **Compare Districts:** 2 to 5 districts on the same evidence, with original ranks.
+- **Methods and Data Quality:** limitations, how zeros are handled, definitions,
+  the full-source audit and data provenance.
 
-```text
-.venv\Scripts\python clean_data.py --data-dir "C:\path\to\dataset"
-```
+District labels such as `0182 · Central · near S Flower St` combine the official
+code and LAPD area with the most common street recorded in that district. The street
+is a landmark we derive, not an official name. The first two digits of a code are
+the LAPD area; two-digit codes are area-level entries. Downloads keep plain codes,
+so import `RPT Dist No` as text to retain leading zeros.
 
-The notebook `cleaning.ipynb` provides the visual walkthrough. The script is
-the reproducible, non-interactive version used to generate the submitted
-evidence.
+## Repository layout
 
-## Expected output files
+| Path | Contents |
+| --- | --- |
+| `app.py` | Streamlit UI and session state |
+| `src/analysis.py`, `src/clean_data.py`, `src/config.py`, `src/validate_phase2.py` | Backend: cleaning, metrics, validation |
+| `src/dashboard/` | Adapters, charts, map, export, loading, validation, settings and styling |
+| `.streamlit/config.toml` | Theme and app settings |
+| `tests/` | Backend, label and app tests |
+| `data/processed/`, `reports/phase2/` | Canonical data, quality report, dictionary and validation evidence |
+| `audits/<name>/`, `change-requests.md` | Individual Module 9 audits and the shared change requests |
+| `BUILD_SPEC.md`, `project-start.md`, `members.md` | Project specification, vision and team |
+| `docs/technical-notes.md` | Deployment, metric definitions, backend API and earlier workflow |
 
-Running the script recreates these small files in `outputs/`:
+## Troubleshooting
 
-- `run_summary.json`: source paths, row reconciliation, flag counts, and record-check total.
-- `nibrs_validation.csv` and `legacy_validation.csv`: pass/fail validation results.
-- `missing_values_before_after.csv`: missing counts for every source column.
-- `cleaning_decision_log.csv`: each rule, reason, implementation, and check.
-- `record_checks.csv`: five approved difficult cases with original, expected, actual, and match.
-- `data_sample.csv`: no more than 50 cleaned rows, including every approved difficult case.
+- **Changes under `src/` don't appear, or an `AttributeError` names a new function:**
+  stop the server with `Ctrl+C` and start it again. Refreshing the browser does not
+  reload those modules.
+- **A named data error appears on launch:** restore the file it names from `main`.
+  The app never falls back to a sample or other dataset.
+- **The map background is blank:** basemap tiles load from the internet. Metrics,
+  charts and downloads keep working without them.
+- **Some map points seem missing:** the map opens on where most points are. Zoom out;
+  the caption under the map says how many plot outside the opening view.
+- **Results are all 0:** a filter has "All" unticked with nothing chosen, which means
+  no records. Tick "All" or use **Reset all to defaults**.
 
-## Important analytical decisions
-
-- No source rows are dropped during cleaning.
-- Suspicious dates, `0000` times, and missing or zero coordinates are flagged.
-- The confirmed nighttime rule is 8:00 p.m. through 5:59 a.m. This is clock
-  time and does not prove that a location was dark.
-- For NIBRS, the primary metric is distinct `CaseNo`; offense-record count is
-  displayed as a secondary metric. Legacy record count is labeled and shown
-  separately because Legacy does not have an equivalent validated case unit.
-- The reporting systems are not appended into a single time trend.
-
-## GitHub submission information
-
-- Branch: `jiatongy-svg`
-- Branch URL: `https://github.com/zayra-rwx/community-safety-resource-planner/tree/jiatongy-svg`
-- Cleaning evidence commit ID: `b4be924ac7860d8b4f9ce3d8e1174050fddf03bc`
+Metric definitions, deployment settings and the backend API are in
+[docs/technical-notes.md](docs/technical-notes.md).

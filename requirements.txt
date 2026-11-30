@@ -1,5 +1,4 @@
-pandas==2.2.3
-pyarrow==25.0.1
-plotly==6.9.0
+# Streamlit Community Cloud installs from this file: dashboard + backend pins.
+-r requirements-phase3.txt
+# Notebook work
 jupyter
-

@@ -1,5 +1,14 @@
-outputs/full/
-*.parquet
 .venv/
-.ipynb_checkpoints/
+**/.ipynb_checkpoints/
 __pycache__/
+data/raw/*.csv
+data/cleaned/lapd_nibrs_cleaned.csv
+/Olga_Tovstogan_DSO576_Data_Cleaning.pdf
+.pytest_cache/
+pytest-cache-files-*/
+data/*.csv
+outputs/
+outputs/full/
+# Personal work kept locally, not part of the dashboard
+nibrs_exploration.ipynb
+report/
