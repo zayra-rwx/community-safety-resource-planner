@@ -19,7 +19,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.spatial import cKDTree
 
 from .config import LAT_BOUNDS, LON_BOUNDS, MANIFEST, PROCESSED, ROOT
 from .clean_data import describe_source
@@ -75,6 +74,9 @@ def proximity(offense_lat, offense_lon, light_lat, light_lon, radius_ft=RADIUS_F
     """Nearest-light distance (ft) and distinct lights within radius_ft (inclusive) for each offense."""
     if len(light_lat) == 0:
         raise ValueError('No streetlights to measure against')
+    # Imported here: only the offline pipeline needs scipy. The dashboard imports this module for
+    # its constants and must start even where scipy is missing (it crashed on Streamlit Cloud).
+    from scipy.spatial import cKDTree
     tree = cKDTree(to_feet(light_lat, light_lon))
     offenses = to_feet(offense_lat, offense_lon)
     if len(offenses) == 0:

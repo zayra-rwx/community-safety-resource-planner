@@ -114,6 +114,17 @@ def test_committed_proximity_agrees_with_brute_force_great_circle():
         assert abs(int((dist <= sl.RADIUS_FT).sum()) - int(got[sl_within()])) <= 1  # a light exactly at 150 ft may round
 
 
+def test_dashboard_imports_without_scipy():
+    # Regression: the live app crashed on Streamlit Cloud with scipy missing, because the dashboard
+    # imported src.streetlights, which imported scipy at module level. Only the pipeline needs scipy.
+    import subprocess
+    import sys
+    code = ("import sys; sys.modules['scipy'] = None; sys.modules['scipy.spatial'] = None; "
+            "import src.dashboard.streetlights, src.dashboard.check_load; print('ok')")
+    result = subprocess.run([sys.executable, '-c', code], cwd=Path(APP).parent, capture_output=True, text=True)
+    assert result.stdout.strip() == 'ok', result.stderr
+
+
 # ------------------------------------------------------------------ app wiring
 def overview_and_evidence(code=None):
     at = AppTest.from_file(APP, default_timeout=300).run()
