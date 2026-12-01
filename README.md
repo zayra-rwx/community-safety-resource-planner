@@ -17,12 +17,18 @@ reduce them.
 
 - **Source:** [LAPD NIBRS Offenses Dataset](https://data.lacity.org/Public-Safety/LAPD-NIBRS-Offenses-Dataset/k7nn-b2ep)
   from the City of Los Angeles open data portal.
+<!-- data-scope:start -->
 - **No random sample or row limit.** The app loads all 489,955 cleaned offense rows.
 - **Date subset:** metrics use offenses that occurred from January 1, 2025 through
   September 19, 2026 (380,091 rows). Older records stay in the file but never
   enter the metrics or the app's date range.
 - **Default results:** 179,209 nighttime offenses (18:00 through 05:59) across 1,164
   reporting districts. Of those offenses, 178,921 have valid map coordinates.
+<!-- data-scope:end -->
+- **Monthly refresh:** on the 1st of each month a GitHub workflow downloads the newest
+  file, reruns cleaning and validation, and updates the app only if every check and
+  test passes. The numbers above update with it; see
+  [reports/refresh/latest.md](reports/refresh/latest.md) for the latest change.
 - **Map:** coordinates are rounded to 3 decimal places for display. Offenses without
   valid coordinates still count for their district but do not appear on the map.
 

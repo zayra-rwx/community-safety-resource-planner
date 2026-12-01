@@ -41,6 +41,47 @@ Cleaning regenerates the Parquet, data-quality JSON and dictionary; validation
 regenerates aggregate example outputs and reconciliation results. The decision
 log is maintained documentation, not overwritten by cleaning.
 
+## Monthly data refresh
+
+The values above describe the original approved source (2026-10-04 download). The
+approved source's identity now lives in `data/source_manifest.json`, which
+`src/config.py` reads, so `verify_source` and the dashboard's hash check follow it.
+
+`.github/workflows/monthly-data-refresh.yml` runs on the 1st of each month at 14:00
+UTC (and from the Actions tab via "Run workflow", with an optional force switch). It
+runs `python -m src.refresh`, which:
+
+1. Skips if the portal's `rowsUpdatedAt` for `k7nn-b2ep` hasn't changed, or if the
+   downloaded file is byte-identical to the approved source.
+2. Pre-checks the download: the same 31 columns, and at least 98% of the previous
+   row count.
+3. Writes the new identity to the manifest, then runs `src.clean_data` and
+   `src.validate_phase2` unchanged, plus `src.dashboard.check_load`, the app's own
+   startup check. The first real refresh (Dec 1 file) passed cleaning and validation
+   but failed this check: dates in the new format were stored at a different time
+   precision, so the app would have refused to load. `parse_dates` now pins the
+   original precision, and a test covers it.
+4. Drift checks against the previous run: data must not end earlier, at most 0.1%
+   unparseable dates, district count within ±2%, mapped coverage at least 99%, and
+   nighttime offenses over the previous window within ±3% (late reports allowed).
+5. Rewrites the README's data-scope numbers (between the `data-scope` markers) and
+   writes `reports/refresh/latest.md`, including whether the city's streetlight
+   dataset (`twzm-wihy`) has a newer version. Streetlight data is only checked, not
+   downloaded.
+
+Any failure restores every file it touched and exits nonzero, so nothing is
+committed. If everything passes, the workflow runs `pytest`, which includes the
+Streamlit `AppTest` load of `app.py`. It then commits to a `data-refresh/<date>`
+branch, opens a pull request with the summary as its body, and merges it.
+Streamlit Cloud redeploys from `main`. To roll back, revert that merge commit.
+
+The portal's CSV export now writes dates as `05/15/2025 02:23:02 PM` instead of the
+original `2025 May 15 02:23:02 PM`. `clean_data.parse_dates` accepts both, trying the
+original format first, so the 2026-10-04 file cleans exactly as before.
+
+Run it locally with `python -m src.refresh` (downloads about 180 MB), or with
+`--csv <path>` to test a file you already have.
+
 ## Canonical definitions
 
 - One record represents one NIBRS offense. Count distinct nonmissing

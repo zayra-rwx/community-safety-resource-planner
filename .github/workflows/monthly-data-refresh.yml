@@ -1,0 +1,64 @@
+name: Monthly data refresh
+
+# Downloads the newest LAPD NIBRS file, checks it (src/refresh.py), runs the tests,
+# and merges the update into main only if everything passes. Streamlit Cloud then
+# redeploys. Any failure leaves main unchanged and GitHub emails the repo owner.
+on:
+  schedule:
+    - cron: '0 14 1 * *'   # 1st of each month, 14:00 UTC (6 or 7 a.m. Pacific)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Download even if the portal shows no new data
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install pinned requirements
+        run: pip install -r requirements-phase3.txt
+
+      - name: Download, clean, validate and compare
+        id: refresh
+        run: python -m src.refresh ${{ inputs.force && '--force' || '' }}
+
+      - name: Run the test suite on the new data
+        if: steps.refresh.outputs.changed == 'true'
+        run: python -m pytest -q
+
+      - name: Open and merge the update
+        if: steps.refresh.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DATA_THROUGH: ${{ steps.refresh.outputs.data_through }}
+          LABEL: ${{ steps.refresh.outputs.label }}
+        run: |
+          branch="data-refresh/$LABEL"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add data/source_manifest.json data/processed reports README.md
+          git commit -m "Refresh LAPD NIBRS data through $DATA_THROUGH"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Monthly data refresh: data through $DATA_THROUGH" \
+            --body-file reports/refresh/latest.md
+          gh pr merge "$branch" --merge --delete-branch

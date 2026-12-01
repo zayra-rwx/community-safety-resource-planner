@@ -8,10 +8,21 @@ import pandas as pd
 
 from .config import (RAW, PROCESSED, REPORTS, START_DATE, EXPECTED_BYTES,
                      EXPECTED_SHA256, EXPECTED_ROWS, SOURCE_COLUMNS,
-                     DATE_FORMAT, LAT_BOUNDS, LON_BOUNDS)
+                     DATE_FORMATS, LAT_BOUNDS, LON_BOUNDS)
 
 
-def verify_source(path=RAW):
+def parse_dates(values):
+    """Parse with the first format; later formats fill only values the earlier ones could not."""
+    parsed = pd.to_datetime(values, format=DATE_FORMATS[0], errors='coerce')
+    for fmt in DATE_FORMATS[1:]:
+        parsed = parsed.fillna(pd.to_datetime(values.where(parsed.isna()), format=fmt, errors='coerce'))
+    # Pandas infers a different unit per format (us vs s; Parquet then stores s as ms). Pin the
+    # unit of the original source so the data dictionary and the dashboard's type check never drift.
+    return parsed.dt.as_unit('us')
+
+
+def describe_source(path):
+    """Size, hash, header and record count of a raw CSV; raises on a malformed record."""
     path = Path(path)
     with path.open('rb') as f:
         digest = hashlib.file_digest(f, 'sha256').hexdigest()
@@ -20,18 +31,23 @@ def verify_source(path=RAW):
         columns = next(reader)
         rows = 0
         for row in reader:
-            if len(row) != len(SOURCE_COLUMNS):
+            if len(row) != len(columns):
                 raise ValueError(f'CSV record {rows + 2} has {len(row)} columns')
             rows += 1
     with path.open(encoding='utf-8-sig') as f:
         lines = sum(1 for _ in f)
-    actual = (path.stat().st_size, digest, rows, lines, columns)
+    return dict(filename=path.name, bytes=path.stat().st_size, sha256=digest,
+                data_rows=rows, physical_lines=lines, columns=columns)
+
+
+def verify_source(path=RAW):
+    info = describe_source(path)
+    actual = (info['bytes'], info['sha256'], info['data_rows'], info['physical_lines'], info['columns'])
     expected = (EXPECTED_BYTES, EXPECTED_SHA256, EXPECTED_ROWS,
                 EXPECTED_ROWS + 1, SOURCE_COLUMNS)
     if actual != expected:
         raise ValueError(f'Approved source verification failed: {actual}')
-    return dict(filename=path.name, bytes=actual[0], sha256=digest,
-                data_rows=rows, physical_lines=lines, columns=columns)
+    return info
 
 
 def clean_offenses(raw):
@@ -46,7 +62,7 @@ def clean_offenses(raw):
     for col in ['Date OCC', 'Date Rptd', 'Time OCC', 'LAT', 'LON']:
         d[col + '_source'] = d[col].copy()
     for col in ['Date OCC', 'Date Rptd']:
-        d[col] = pd.to_datetime(d[col], format=DATE_FORMAT, errors='coerce')
+        d[col] = parse_dates(d[col])
     d['offense_date'] = d['Date OCC'].dt.normalize()
     d['offense_month'] = d['offense_date'].dt.to_period('M').dt.to_timestamp()
     t = d['Time OCC'].str.zfill(4)

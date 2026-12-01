@@ -115,6 +115,8 @@ LIMITATIONS = [
     'Reported offenses are not the same as actual incidents; some offenses are never reported.',
     'Historical date anomalies (records back to 1800), reporting-system changes and reporting delays '
     'limit comparisons; the newest month may be partial and complete months may still receive late reports.',
+    'The data refreshes on the 1st of each month when LAPD has published a newer file and every check '
+    'passes, so counts and ranks can shift between months as new and late reports arrive.',
     'Locations are approximate source values. The coordinate box is only a broad screen, not a '
     'jurisdiction or geocoding check; some "valid" points may lie far from their district (team audit '
     'AUDIT-ZAYRA-01, open).',

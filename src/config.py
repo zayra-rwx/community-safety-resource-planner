@@ -1,13 +1,18 @@
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / 'data/raw/LAPD_NIBRS_Offenses_Dataset_20261004.csv'
+# The approved source file's identity. The monthly refresh (src/refresh.py) rewrites
+# this manifest only after a new download passes every check.
+MANIFEST = ROOT / 'data/source_manifest.json'
+_SOURCE = json.loads(MANIFEST.read_text(encoding='utf-8'))['nibrs']
+RAW = ROOT / 'data/raw' / _SOURCE['filename']
 PROCESSED = ROOT / 'data/processed/lapd_nibrs_offenses.parquet'
 REPORTS = ROOT / 'reports/phase2'
 START_DATE = '2025-01-01'
-EXPECTED_BYTES = 178693032
-EXPECTED_SHA256 = '97a8dbadafe60eee4b4d86e99769df3aaa23307d45539283879414f8760b39e5'
-EXPECTED_ROWS = 489955
+EXPECTED_BYTES = _SOURCE['bytes']
+EXPECTED_SHA256 = _SOURCE['sha256']
+EXPECTED_ROWS = _SOURCE['rows']
 SOURCE_COLUMNS = [
     'CaseNo', 'UniqueNIBRNo', 'Date Rptd', 'Date OCC', 'Time OCC', 'AREA',
     'AREA NAME', 'RPT Dist No', 'TotalOffenseCount', 'Group', 'NIBR Code',
@@ -18,6 +23,8 @@ SOURCE_COLUMNS = [
     'Homeless-Arrestee Crime', 'LOCATION', 'LAT', 'LON',
 ]
 DATE_FORMAT = '%Y %b %d %I:%M:%S %p'
+# The portal's current CSV export writes 05/15/2025 02:23:02 PM; tried only where DATE_FORMAT fails.
+DATE_FORMATS = (DATE_FORMAT, '%m/%d/%Y %I:%M:%S %p')
 # Broad screening box, not an administrative boundary or geocoding verification.
 LAT_BOUNDS = (33.5, 34.9)
 LON_BOUNDS = (-118.9, -117.5)
