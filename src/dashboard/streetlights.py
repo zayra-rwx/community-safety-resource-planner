@@ -17,6 +17,21 @@ MAX_MAP_LIGHTS = 8000
 NEAR_CELLS = 2  # draw lights within 2 map cells (about 200 m) of any mapped offense cell
 
 
+POWERED_STATUS = 'Energized'
+
+
+def power_label(status):
+    """What the city record says about power. Only 'Energized' states it; every other code
+    (AsBuilt, Not BSL Maintained, blank) says nothing about whether the light is on."""
+    return 'Powered (city record)' if isinstance(status, str) and status == POWERED_STATUS else 'Unknown'
+
+
+def power_counts(status_counts):
+    """Status counts from the quality report, regrouped into powered vs unknown for display."""
+    powered = sum(v for k, v in status_counts.items() if k == POWERED_STATUS)
+    return {'Powered (city record)': powered, 'Unknown': sum(status_counts.values()) - powered}
+
+
 @dataclass(frozen=True)
 class Lights:
     points: pd.DataFrame

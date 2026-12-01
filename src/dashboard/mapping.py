@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from .settings import MAP_DECIMALS, MAP_MAX_CELLS, MAP_VIEW_SHARE as VIEW_SHARE
+from .streetlights import power_label
 from .style import FONT_STACK, HEADING_STACK, NAVY
 
 CELL_COLUMNS = ['lat', 'lon', 'offenses', 'districts', 'district_list', 'first_month', 'last_month']
@@ -94,9 +95,11 @@ def map_figure(cells, title, period, lights=None, spots=None):
     if lights is not None and not lights.empty:
         fig.add_trace(go.Scattermap(
             lat=lights['lat'], lon=lights['lon'], mode='markers', name='Listed streetlight',
-            customdata=list(zip(lights['SLID'], lights['STATUS'].fillna('blank'), lights['LAMPA'].fillna('not listed'))),
-            hovertemplate='<b>Listed streetlight</b> %{customdata[0]}<br>Status: %{customdata[1]}<br>'
-                          'Lamp: %{customdata[2]}<extra></extra>',
+            customdata=list(zip(lights['SLID'], lights['STATUS'].map(power_label),
+                                lights['LAMPA'].fillna('not listed'), lights['STATUS'].fillna('blank'))),
+            hovertemplate='<b>Listed streetlight</b> %{customdata[0]}<br>Power: %{customdata[1]}<br>'
+                          'Lamp: %{customdata[2]}<br><span style="font-size:11px">City status code: '
+                          '%{customdata[3]}</span><extra></extra>',
             marker=dict(size=4, color='#6b6b6b', opacity=0.55), showlegend=False))
     hover = ('<b>%{customdata[0]:,} nighttime reported offenses</b> (approximate cell)<br>'
              'Reporting district(s): %{customdata[1]}<br>'

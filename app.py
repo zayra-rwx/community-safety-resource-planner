@@ -647,8 +647,11 @@ with tabs[3]:
                 f'- **Source:** {lights_view.source_line(lights)}, Bureau of Street Lighting, public domain (CC0).\n'
                 f"- **Checks:** every SLID is unique and every point parses; {lq['dropped_bad_geometry']:,} bad "
                 f"geometries and {lq['dropped_outside_box']:,} points outside the coordinate box were dropped.\n"
-                '- **Statuses included:** ' + ', '.join(f'{k} {v:,}' for k, v in lq['status_counts'].items()) +
-                '. All are included; the data has no outage or brightness field.\n'
+                '- **Power:** ' + ', '.join(f'{k} {v:,}' for k, v in lights_view.power_counts(lq['status_counts']).items())
+                + '. Only the city code "Energized" says a light is powered; the other codes ('
+                + ', '.join(f'{k} {v:,}' for k, v in lq['status_counts'].items() if k != lights_view.POWERED_STATUS)
+                + ') are undefined in the source and say nothing about power, so they show as Unknown. Even '
+                '"Energized" is a record, not a live outage check. All listed lights are included.\n'
                 f'- **Measures:** for each offense with valid coordinates, the distance to the nearest listed light and '
                 f'the number of lights within {RADIUS_FT} ft (inclusive). District figures summarize the selected '
                 'mapped nighttime offenses.\n'

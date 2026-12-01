@@ -228,3 +228,22 @@ def test_overview_map_has_a_streetlight_switch_that_starts_off():
     at.toggle(key='map_overview_lights').set_value(True).run()
     assert not at.exception
     assert any('Listed streetlight' in c.proto.spec for c in at.get('plotly_chart'))
+
+
+def test_only_energized_counts_as_powered():
+    assert lights_view.power_label('Energized') == 'Powered (city record)'
+    for code in ['AsBuilt', 'Not BSL Maintained', None, pd.NA, '']:
+        assert lights_view.power_label(code) == 'Unknown'
+    counts = {'AsBuilt': 210504, 'Energized': 9665, 'Not BSL Maintained': 1967, '(blank)': 1}
+    assert lights_view.power_counts(counts) == {'Powered (city record)': 9665, 'Unknown': 212472}
+
+
+def test_map_hover_says_unknown_power_for_asbuilt():
+    points = pd.DataFrame({'SLID': ['1', '2'], 'lat': [34.05, 34.051], 'lon': [-118.25, -118.251],
+                           'STATUS': ['AsBuilt', 'Energized'], 'LAMPA': ['55W LED', None]})
+    cells = pd.DataFrame({'lat': [34.05], 'lon': [-118.25], 'offenses': [3], 'districts': [1],
+                          'district_list': ['0182'], 'first_month': [pd.Timestamp('2025-01-01')],
+                          'last_month': [pd.Timestamp('2025-03-01')]})
+    from src.dashboard import mapping
+    spec = mapping.map_figure(cells, 'Title', 'Period', lights=points).to_json()
+    assert '"Unknown"' in spec and '"Powered (city record)"' in spec
