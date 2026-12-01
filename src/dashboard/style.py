@@ -1,148 +1,123 @@
-"""Visual layer: tokens, fonts, the page header and the shared chart theme.
+"""Visual layer: fonts, colors, motion and the page header.
 
 Presentation only. Nothing here reads data or calculates metrics, so styling
 changes never require touching analysis or adapters.
-
-Theme: Hallmark "Almanac" (a printed reference register: slate stock, pale sheet,
-blue-black ink, two rule weights, square corners, mono figures), restyled with the
-hallmark-streamlit skill by Jiatong (Thomas) Yin. The team swapped the theme's
-magenta accent for a civic navy. ``T`` is the one source for this stylesheet,
-``.streamlit/config.toml`` and the Plotly theme; keep them in step.
 """
 from html import escape
 
 import streamlit as st
 
-T = {
-    'paper': '#c4cbd2', 'paper-2': '#bbc2c8', 'paper-3': '#aeb5bb',
-    'sheet': '#e5eaef',
-    'ink': '#060e15', 'ink-2': '#182027', 'muted': '#3b434b',
-    'rule': '#a1a9af', 'rule-2': '#2b343b',
-    'accent': '#1d3f72', 'accent-2': '#14305a', 'accent-ink': '#f2f6f9', 'focus': '#1d3f72',
-    'caution': '#7a4a00',
-}
+FONT_BODY = 'Inter'
+FONT_HEADING = 'Plus Jakarta Sans'
+FONT_STACK = f'"{FONT_BODY}", system-ui, -apple-system, "Segoe UI", sans-serif'
+HEADING_STACK = f'"{FONT_HEADING}", {FONT_STACK}'
 
-FONT_DISPLAY = '"Hanken Grotesk", ui-sans-serif, system-ui, sans-serif'
-FONT_BODY = '"Newsreader", ui-serif, Georgia, serif'
-FONT_FIGURES = '"IBM Plex Mono", ui-monospace, monospace'
-# Names other modules import (mapping.py): the chart and map chrome use the same faces and ink.
-FONT_STACK = FONT_BODY
-HEADING_STACK = FONT_DISPLAY
-NAVY = T['ink']
-
-_ROOT = '\n'.join(f'  --{name}: {value};' for name, value in T.items())
+# Chart chrome and ink (reference palette); series colors live in charts.py.
+INK = '#0b0b0b'
+INK_SECONDARY = '#52514e'
+MUTED = '#898781'
+GRID = '#e1e0d9'
+AXIS = '#c3c2b7'
+NAVY = '#0d366b'
+BLUE = '#1c5cab'
 
 _CSS = f"""
 <style>
-/* hallmark-streamlit v0.1 · theme: almanac (dealt 1/3, accent changed to civic navy by the team) · shape: app screen · posture: restrained · genre: editorial */
-/* critique: the slate page with ruled sheets reads as a city register; the remaining tell is Streamlit's own widget chrome, which stays because config, not CSS, owns it */
-/* waive 63: district labels keep the middle dot (code, area, street); tested and how managers find districts (docs/agent/agent-log.md #1) */
-@import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 :root {{
-{_ROOT}
-  --rule-hair: 1px; --rule-bar: 2px; --radius: 0; --radius-control: 2px;
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
-  --dur-micro: 120ms;
+  --ink: {INK}; --ink-2: {INK_SECONDARY}; --muted: {MUTED};
+  --navy: {NAVY}; --blue: {BLUE}; --amber: #f5b942;
+  --card: #ffffff; --plane: #f9f9f7; --line: rgba(11,11,11,0.09);
+  --shadow: 0 1px 2px rgba(13,54,107,0.06), 0 4px 14px rgba(13,54,107,0.06);
+  --shadow-hover: 0 2px 4px rgba(13,54,107,0.08), 0 10px 28px rgba(13,54,107,0.12);
+  --ease: cubic-bezier(.2,.7,.2,1);
 }}
 
-html, body {{ overflow-x: clip; }}
-html, body, .stApp, .stMarkdown, p, li, label, input, textarea, select,
-[data-testid="stCaptionContainer"] {{ font-family: {FONT_BODY}; }}
+/* Type: heavier body text and bold display headings */
+html, body, .stApp, .stMarkdown, p, li, label, input, textarea, button, select,
+[data-testid="stMetricLabel"], [data-testid="stCaptionContainer"] {{
+  font-family: {FONT_STACK}; }}
 .stApp {{ color: var(--ink); }}
-.block-container {{ padding-top: 3.4rem; max-width: 1440px; margin: 0 auto; }}
+.stMarkdown p, .stMarkdown li, label {{ font-weight: 500; }}
+h1, h2, h3, h4, h5, h6, [data-testid="stMetricValue"] {{
+  font-family: {HEADING_STACK} !important; letter-spacing: -0.02em; color: var(--navy) !important; }}
+h1 {{ font-weight: 800 !important; }}
+h2, h3 {{ font-weight: 700 !important; }}
+h4, h5 {{ font-weight: 700 !important; }}
+[data-testid="stCaptionContainer"] {{ color: var(--ink-2); font-weight: 500; opacity: 1 !important; }}
+.block-container {{ padding-top: 3.6rem; max-width: 1500px; }}
 
-/* Heads: Hanken Grotesk, sentence case, one firm rule under section heads */
-h1, h2, h3, h4, h5, h6 {{ font-family: {FONT_DISPLAY} !important; font-weight: 600 !important;
-  letter-spacing: -0.02em; color: var(--ink) !important; }}
-[data-testid="stMainBlockContainer"] h3 {{ border-bottom: var(--rule-bar) solid var(--rule-2);
-  padding-bottom: var(--space-2); margin-top: var(--space-5); }}
-[data-testid="stCaptionContainer"] {{ color: var(--muted); opacity: 1 !important; }}
-[data-testid="stMainBlockContainer"] h3 + div [data-testid="stCaptionContainer"],
-[data-testid="stHeading"] + [data-testid="stElementContainer"] [data-testid="stCaptionContainer"] {{ margin-top: var(--space-2); }}
-.stMarkdown p, .stMarkdown li {{ line-height: 1.55; }}
-/* Prose holds a reading measure; tables, tiles and charts keep the full width */
-[data-testid="stMarkdownContainer"] > p, [data-testid="stMarkdownContainer"] > ul {{ max-width: 72ch; }}
-/* Small run-in heads ("Why this score") in the display face, more air above than below */
-[data-testid="stMarkdownContainer"] > p:only-child > strong:only-child {{ font-family: {FONT_DISPLAY}; font-weight: 600;
-  font-size: 1.05rem; display: block; margin-top: var(--space-4); }}
-code {{ font-family: {FONT_FIGURES}; font-size: .92em; }}
-/* Figures typed into controls match the rest of the page's numerals */
-[data-testid="stDateInput"] input, [data-testid="stNumberInput"] input {{ font-family: {FONT_FIGURES};
-  font-variant-numeric: tabular-nums; font-size: .95em; }}
-
-/* Motion: state only. No entrance animation (Streamlit reruns on every input). */
-[data-stale="true"] {{ transition: opacity var(--dur-micro) linear; }}
+/* Motion: none on content. Streamlit reruns on every input, so an entrance fade replayed on
+   every filter change (hallmark-streamlit audit, gate F2). Only stale content dims. */
+[data-stale="true"] {{ transition: opacity .35s var(--ease); }}
 @media (prefers-reduced-motion: reduce) {{
   *, *::before, *::after {{ animation: none !important; transition: none !important; }} }}
 
-/* Focus stays visible on every control */
-:focus-visible {{ outline: 2px solid var(--focus) !important; outline-offset: 2px; }}
-
-/* Header: one ink band, sheet-coloured type, no glow, no eyebrow */
-.hero {{ background: var(--ink); color: var(--sheet); padding: var(--space-5) var(--space-6);
-  border-radius: var(--radius); margin-bottom: var(--space-4); }}
+/* Header */
+.hero {{ position: relative; overflow: hidden; border-radius: 20px; padding: 22px 30px 20px;
+  background: radial-gradient(circle at 88% 18%, rgba(245,185,66,0.38), transparent 32%),
+              linear-gradient(135deg, #0a2a55 0%, {NAVY} 45%, #184f95 100%);
+  color: #fff; box-shadow: 0 12px 34px rgba(13,54,107,0.25); margin-bottom: 14px; }}
 .hero [data-testid="stHeaderActionElements"], .hero h1 a {{ display: none !important; }}
-.hero h1 {{ color: var(--sheet) !important; font-size: 2rem; line-height: 1.1; margin: 0 0 var(--space-2);
-  padding: 0; letter-spacing: -0.03em; }}
-.hero p {{ color: var(--sheet); font-size: 1.05rem; max-width: 70ch; margin: 0; }}
-.hero .program {{ color: var(--paper); font-size: .92rem; margin-top: var(--space-2); }}
-
-/* The two required notices: ruled sheets, heads in ink, no icon tiles or side stripes */
-.callouts {{ display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: 0 0 var(--space-3); }}
+.hero .eyebrow {{ font: 700 .74rem/1 {FONT_STACK}; letter-spacing: .16em; text-transform: uppercase;
+  color: #f8d68a; margin-bottom: 10px; }}
+.hero h1 {{ color: #fff !important; font-size: 2rem; line-height: 1.15; margin: 0 0 6px; padding: 0; }}
+.hero p {{ color: rgba(255,255,255,0.86); font-size: 1.04rem; font-weight: 500; max-width: 860px; margin: 0; }}
+.callouts {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; }}
 @media (max-width: 900px) {{ .callouts {{ grid-template-columns: 1fr; }} }}
-.callout {{ background: var(--sheet); border-top: var(--rule-bar) solid var(--rule-2);
-  padding: var(--space-3) var(--space-4); font-size: .95rem; line-height: 1.5; color: var(--ink); }}
-.callout.caution {{ border-top-color: var(--caution); }}
-.callout b {{ display: block; font-family: {FONT_DISPLAY}; font-weight: 600; margin-bottom: var(--space-1); }}
+.callout {{ display: flex; gap: 12px; align-items: flex-start; background: var(--card);
+  border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 14px;
+  padding: 14px 16px; box-shadow: var(--shadow); font-size: .93rem; line-height: 1.5; color: var(--ink); }}
+.callout b {{ display: block; font-family: {HEADING_STACK}; color: var(--c); margin-bottom: 2px; }}
+.callout .icon {{ flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--c); color: #fff; font-weight: 800; font-size: .85rem; }}
+.chips {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }}
+.chip {{ background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px;
+  font-size: .84rem; font-weight: 500; color: var(--ink-2); box-shadow: var(--shadow); }}
+.chip b {{ color: var(--navy); font-weight: 700; }}
 
-/* Facts under the header */
-.chips {{ display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--space-1) 0 var(--space-2);
-  padding: var(--space-2) 0; border-top: var(--rule-hair) solid var(--rule); border-bottom: var(--rule-hair) solid var(--rule); }}
-.chip {{ font-size: .92rem; color: var(--muted); }}
-.chip b {{ color: var(--ink); font-family: {FONT_FIGURES}; font-weight: 500; font-size: .92em; }}
-
-/* Stat row: figures in mono on the sheet, divided by hairlines, no cards */
-[data-testid="stMetric"] {{ background: var(--sheet); border-top: var(--rule-bar) solid var(--rule-2);
-  padding: var(--space-3) var(--space-4); border-radius: var(--radius); }}
-[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {{ font-family: {FONT_FIGURES} !important; font-weight: 500 !important;
-  font-variant-numeric: tabular-nums; font-size: 1.7rem !important; color: var(--ink) !important;
-  letter-spacing: -0.02em; }}
-[data-testid="stMetricLabel"] {{ min-height: 2.7em; align-items: flex-start; justify-content: flex-start; }}
-[data-testid="stMetricLabel"] p {{ font-family: {FONT_BODY}; font-weight: 500; color: var(--muted); line-height: 1.35; }}
+/* KPI cards */
+[data-testid="stMetric"] {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 16px 18px; box-shadow: var(--shadow);
+  transition: transform .25s var(--ease), box-shadow .25s var(--ease); }}
+[data-testid="stMetric"]:hover {{ transform: translateY(-3px); box-shadow: var(--shadow-hover); }}
+[data-testid="stMetricValue"] {{ font-size: 1.85rem !important; font-weight: 800 !important; }}
+[data-testid="stMetricLabel"] p {{ font-weight: 600; color: var(--ink-2); }}
 [data-testid="stMetricLabel"] * {{ white-space: normal !important; overflow: visible !important;
   text-overflow: clip !important; }}
 
-/* Tabs: grotesk labels, the selected one underlined in the accent */
-[data-testid="stTabs"] [role="tablist"] {{ gap: var(--space-1); border-bottom: var(--rule-hair) solid var(--rule-2); }}
-[data-testid="stTab"] {{ border-radius: var(--radius); padding: var(--space-2) var(--space-4) !important; }}
-[data-testid="stTab"] p {{ font-family: {FONT_DISPLAY}; font-weight: 600; font-size: 1rem; color: var(--muted); }}
-[data-testid="stTab"]:hover {{ background: var(--paper-2); }}
-[data-testid="stTab"][aria-selected="true"] p {{ color: var(--ink); }}
-.react-aria-SelectionIndicator {{ background: var(--accent) !important; height: var(--rule-bar) !important; }}
+/* Tabs */
+[data-testid="stTabs"] [role="tablist"] {{ gap: 6px; border-bottom: 1px solid var(--line); }}
+[data-testid="stTab"] {{ border-radius: 10px 10px 0 0; padding: 10px 16px !important;
+  transition: background .2s var(--ease); }}
+[data-testid="stTab"] p {{ font-family: {HEADING_STACK}; font-weight: 700; font-size: .98rem; color: var(--ink-2);
+  transition: color .2s var(--ease); }}
+[data-testid="stTab"]:hover {{ background: rgba(28,92,171,0.07); }}
+[data-testid="stTab"][aria-selected="true"] p {{ color: var(--blue); }}
+.react-aria-SelectionIndicator {{ background: var(--blue) !important; height: 3px !important; border-radius: 3px; }}
 
-/* Controls: 2px corners, no lift */
-.stButton button, .stDownloadButton button, .stLinkButton a {{ border-radius: var(--radius-control);
-  font-family: {FONT_DISPLAY}; font-weight: 500; background: transparent; border: var(--rule-hair) solid var(--ink);
-  color: var(--ink); }}
-.stButton button:hover, .stDownloadButton button:hover, .stLinkButton a:hover {{ background: var(--sheet);
-  border-color: var(--ink); color: var(--ink); }}
-.stButton button:disabled {{ border-color: var(--rule); color: var(--muted); }}
-[data-baseweb="select"] > div, [data-baseweb="input"] {{ border-radius: var(--radius-control) !important; }}
+/* Buttons and inputs */
+.stButton button, .stDownloadButton button, .stLinkButton a {{ border-radius: 11px; font-weight: 600;
+  transition: transform .18s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease); }}
+.stButton button:hover, .stDownloadButton button:hover, .stLinkButton a:hover {{
+  transform: translateY(-1px); box-shadow: var(--shadow-hover); }}
+[data-baseweb="select"] > div, [data-baseweb="input"] {{ border-radius: 10px !important; }}
 
-/* Surfaces: sheets laid on the slate, hairlines, no shadows */
-[data-testid="stExpander"] details {{ border-radius: var(--radius); border: var(--rule-hair) solid var(--rule);
-  background: var(--sheet); }}
-[data-testid="stExpander"] summary p {{ font-family: {FONT_DISPLAY}; font-weight: 600; }}
-[data-testid="stDataFrame"], [data-testid="stTable"] {{ border-top: var(--rule-bar) solid var(--rule-2); }}
-[data-testid="stPlotlyChart"] {{ background: var(--sheet); border-top: var(--rule-bar) solid var(--rule-2);
-  padding: var(--space-2) var(--space-3); }}
-[data-testid="stAlert"] {{ border-radius: var(--radius); }}
+/* Panels */
+[data-testid="stExpander"] details {{ border-radius: 14px; border: 1px solid var(--line); background: var(--card);
+  box-shadow: var(--shadow); }}
+[data-testid="stExpander"] summary p {{ font-weight: 700; }}
+[data-testid="stDataFrame"], [data-testid="stTable"] {{ border-radius: 12px; overflow: hidden; }}
+[data-testid="stPlotlyChart"] {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 8px 10px; box-shadow: var(--shadow); }}
+[data-testid="stAlert"] {{ border-radius: 12px; }}
 
-/* Sidebar: one paper step */
-[data-testid="stSidebar"] {{ background: var(--paper-2); border-right: var(--rule-hair) solid var(--rule); }}
+/* Sidebar */
+[data-testid="stSidebar"] {{ background: linear-gradient(180deg, #f3f5f9 0%, #eef1f6 100%);
+  border-right: 1px solid var(--line); }}
 [data-testid="stSidebar"] h2 {{ font-size: 1.25rem; }}
-[data-testid="stSidebar"] h3 {{ font-size: 1.02rem; margin-top: var(--space-3); }}
+[data-testid="stSidebar"] h3 {{ font-size: 1.02rem; margin-top: .6rem; }}
 </style>
 """
 
@@ -153,17 +128,18 @@ def inject():
 
 
 def hero(title, purpose, eyebrow):
-    """Ink band with the title and purpose; the program name follows as a plain line, never an eyebrow."""
-    st.markdown(f'<div class="hero"><h1>{escape(title)}</h1><p>{escape(purpose)}</p>'
-                f'<p class="program">Part of the {escape(eyebrow)}</p></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="hero"><div class="eyebrow">{escape(eyebrow)}</div>'
+                f'<h1>{escape(title)}</h1><p>{escape(purpose)}</p></div>', unsafe_allow_html=True)
 
 
 def callouts(warning, limitation):
-    """The required non-causal warning and the streetlight note, as two ruled sheets."""
+    """The required non-causal warning and streetlight limitation, each with an icon and label."""
     st.markdown(
         '<div class="callouts">'
-        f'<div class="callout caution"><b>Not a causal finding</b>{escape(warning)}</div>'
-        f'<div class="callout"><b>Rankings use reported offenses only</b>{escape(limitation)}</div>'
+        f'<div class="callout" style="--c:#b26b00"><span class="icon">!</span>'
+        f'<div><b>Not a causal finding</b>{escape(warning)}</div></div>'
+        f'<div class="callout" style="--c:{BLUE}"><span class="icon">i</span>'
+        f'<div><b>Rankings use reported offenses only</b>{escape(limitation)}</div></div>'
         '</div>', unsafe_allow_html=True)
 
 
@@ -174,14 +150,13 @@ def chips(items):
 
 
 def chart_theme(fig):
-    """Shared Plotly theme from the same tokens: ink type, hairline grid, no motion."""
-    fig.update_layout(font=dict(family=FONT_BODY, color=T['ink-2'], size=13),
-                      title_font=dict(family=FONT_DISPLAY, color=T['ink'], size=17),
+    """Shared Plotly typography and recessive chrome for every figure."""
+    fig.update_layout(font=dict(family=FONT_STACK, color=INK_SECONDARY, size=13),
+                      title_font=dict(family=HEADING_STACK, color=NAVY, size=17),
                       paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                      hoverlabel=dict(font=dict(family=FONT_BODY, size=13, color=T['ink']), bgcolor=T['sheet'],
-                                      bordercolor=T['rule-2']))
-    fig.update_xaxes(gridcolor=T['rule'], linecolor=T['rule-2'], zerolinecolor=T['rule-2'],
-                     tickfont=dict(color=T['muted'], family=FONT_FIGURES))
-    fig.update_yaxes(gridcolor=T['rule'], linecolor=T['rule-2'], zerolinecolor=T['rule-2'],
-                     tickfont=dict(color=T['muted'], family=FONT_FIGURES))
+                      hoverlabel=dict(font=dict(family=FONT_STACK, size=13), bgcolor='#ffffff',
+                                      bordercolor=AXIS),
+                      transition=dict(duration=400, easing='cubic-in-out'))
+    fig.update_xaxes(gridcolor=GRID, linecolor=AXIS, zerolinecolor=AXIS, tickfont=dict(color=MUTED))
+    fig.update_yaxes(gridcolor=GRID, linecolor=AXIS, zerolinecolor=AXIS, tickfont=dict(color=MUTED))
     return fig
