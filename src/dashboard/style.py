@@ -139,7 +139,7 @@ def callouts(warning, limitation):
         f'<div class="callout" style="--c:#b26b00"><span class="icon">!</span>'
         f'<div><b>Not a causal finding</b>{escape(warning)}</div></div>'
         f'<div class="callout" style="--c:{BLUE}"><span class="icon">i</span>'
-        f'<div><b>Streetlight data unavailable</b>{escape(limitation)}</div></div>'
+        f'<div><b>Rankings use reported offenses only</b>{escape(limitation)}</div></div>'
         '</div>', unsafe_allow_html=True)
 
 

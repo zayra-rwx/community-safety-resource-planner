@@ -14,9 +14,8 @@ PURPOSE = ('Compare recurring nighttime reported-offense patterns across LAPD re
 WARNING_TEXT = ('Reported-offense patterns and mapped streetlights identify places for further '
                 'assessment. They do not establish that lighting conditions caused offenses or that '
                 'additional lighting will reduce them.')
-STREETLIGHT_TEXT = ('Rankings use reported-offense frequency and persistence only. Streetlight locations from the '
-                    "City of LA's STLIGHT dataset appear as context in District Evidence and Compare Districts; they "
-                    'show where lights are listed, not whether they work or how bright they are.')
+STREETLIGHT_TEXT = ('Streetlights (City of LA STLIGHT) are shown as context in District Evidence and Compare. '
+                    'The data lists where lights are, not whether they work.')
 NIGHT_DEFINITION = ('Nighttime = recorded occurrence time 18:00 through 05:59 (valid HHMM only). '
                     'Recorded midnight (0000) is included and flagged separately.')
 
