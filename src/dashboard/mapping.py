@@ -85,13 +85,20 @@ def view(cells, share=VIEW_SHARE):
                 outside=int(cells.loc[~inside, 'offenses'].sum()))
 
 
-def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True):
+LEGEND_OFFENSES = 'Nighttime offenses (~100 m cells)'
+LEGEND_POWERED = 'Streetlights: powered (city record)'
+LEGEND_UNKNOWN = 'Streetlights: power unknown'
+LEGEND_SPOTS = 'Spots to check'
+
+
+def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True, lights_visible=True, ui_key=None):
     """Plotly map of generalized cells; returns None for an empty layer.
 
-    ``lights`` (optional) adds listed streetlights beneath the offenses: unknown power in grey,
-    powered (city record "Energized") in yellow. ``spots`` (optional) adds numbered orange markers
-    for the spots-to-check table. ``show_offenses=False`` hides the offense cells but keeps the
-    map framed on them.
+    Every layer has a legend entry, and the legend is the layer control: click to hide or show,
+    double-click to isolate. ``lights`` (optional) adds listed streetlights beneath the offenses:
+    unknown power in grey, powered (city record "Energized") in yellow; they start hidden when
+    ``lights_visible`` is False. ``spots`` (optional) adds numbered orange markers for the
+    spots-to-check table. ``ui_key`` keeps the user's legend choices when the app redraws the map.
     """
     if cells.empty:
         return None
@@ -103,13 +110,16 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
             if layer.empty:
                 continue
             fig.add_trace(go.Scattermap(
-                lat=layer['lat'], lon=layer['lon'], mode='markers', name='Listed streetlight',
+                lat=layer['lat'], lon=layer['lon'], mode='markers',
+                name=LEGEND_UNKNOWN if is_unknown else LEGEND_POWERED,
+                uid='lights_unknown' if is_unknown else 'lights_powered', legendrank=3 if is_unknown else 2,
+                visible=True if lights_visible else 'legendonly',
                 customdata=list(zip(layer['SLID'], layer['STATUS'].map(power_label),
                                     layer['LAMPA'].fillna('not listed'), layer['STATUS'].fillna('blank'))),
                 hovertemplate='<b>Listed streetlight</b> %{customdata[0]}<br>Power: %{customdata[1]}<br>'
                               'Lamp: %{customdata[2]}<br><span style="font-size:11px">City status code: '
                               '%{customdata[3]}</span><extra></extra>',
-                marker=dict(size=size, color=color, opacity=opacity), showlegend=False))
+                marker=dict(size=size, color=color, opacity=opacity), showlegend=True))
     hover = ('<b>%{customdata[0]:,} nighttime reported offenses</b> (approximate cell)<br>'
              'Reporting district(s): %{customdata[1]}<br>'
              'Months with records: %{customdata[2]} to %{customdata[3]}<br>'
@@ -121,14 +131,15 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
     if show_offenses:
         fig.add_trace(go.Scattermap(
             lat=cells['lat'], lon=cells['lon'], mode='markers', customdata=custom, hovertemplate=hover,
-            showlegend=False,
+            name=LEGEND_OFFENSES, uid='offenses', legendrank=1, showlegend=True,
             marker=dict(size=size, color=cells['offenses'], colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)],
                         opacity=0.75, colorbar=dict(title=dict(text='Offenses', font=dict(size=11)), thickness=14, x=0.915, xanchor='left'))))
     if spots is not None and not spots.empty:
         # Numbered markers only; street names stay in the table, never in map hover (BUILD_SPEC section 10).
         fig.add_trace(go.Scattermap(
             lat=spots['lat'], lon=spots['lon'], mode='markers+text', text=[str(n) for n in spots['Spot']],
-            textfont=dict(color='#ffffff', size=12), textposition='middle center', showlegend=False,
+            textfont=dict(color='#ffffff', size=12), textposition='middle center',
+            name=LEGEND_SPOTS, uid='spots', legendrank=4, showlegend=True,
             customdata=list(zip(spots['Spot'], spots['Offenses with no listed light'])),
             hovertemplate='<b>Spot %{customdata[0]} to check</b><br>%{customdata[1]:,} nighttime offenses with no '
                           'listed streetlight within 150 ft<extra></extra>',
@@ -138,7 +149,10 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
         title=dict(text=title, x=0, font=dict(size=15)),
         map=dict(style='carto-positron', zoom=opening['zoom'], center=dict(lat=opening['lat'], lon=opening['lon']),
                  domain=dict(x=[0, 0.9], y=[0, 1])),
-        margin=dict(l=0, r=0, t=40, b=0), height=480,
+        margin=dict(l=0, r=0, t=40, b=0), height=480, uirevision=ui_key,
+        legend=dict(orientation='v', x=0.01, y=0.99, xanchor='left', yanchor='top', bgcolor='rgba(255,255,255,0.92)',
+                    bordercolor='#d6d9de', borderwidth=1, font=dict(size=11), itemclick='toggle',
+                    itemdoubleclick='toggleothers', title=dict(text='Layers (click to show or hide)', font=dict(size=11))),
         font=dict(family=FONT_STACK, size=13), title_font=dict(family=HEADING_STACK, color=NAVY, size=17),
         paper_bgcolor='rgba(0,0,0,0)', hoverlabel=dict(font=dict(family=FONT_STACK), bgcolor='#ffffff'))
     return fig

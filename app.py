@@ -168,8 +168,8 @@ def display_frame(frame, columns):
 def render_map(d, filters, ids, title, period, scope_label, key, lights=None, spots=None, lights_on=True):
     """Map is isolated: any failure leaves metrics/tables/export usable.
 
-    Layer switches: offenses, powered lights and unknown-power lights (the last two only when
-    ``lights`` loaded). ``lights_on`` sets whether the light layers start on.
+    Layers are controlled from the map's own legend: click an item to hide or show it, double-click
+    to show only that layer. ``lights_on`` sets whether the two streetlight layers start visible.
     """
     try:
         memo_key = (signature, astuple(filters), tuple(ids))
@@ -182,27 +182,19 @@ def render_map(d, filters, ids, title, period, scope_label, key, lights=None, sp
         shown, reduced = mapping.render_cells(cells)
         if reduced:
             st.caption(f'Rendering reduced to the {len(shown):,} busiest of {len(cells):,} cells; counts are unaffected.')
-        switches = st.columns(3)
-        show_offenses = switches[0].toggle('Offenses (blue)', value=True, key=f'{key}_offenses')
-        show_powered = show_unknown = False
-        if lights is not None:
-            show_powered = switches[1].toggle('Powered lights (yellow)', value=lights_on, key=f'{key}_powered',
-                                              help='City record says "Energized". Not a live outage check.')
-            show_unknown = switches[2].toggle('Unknown-power lights (grey)', value=lights_on, key=f'{key}_unknown',
-                                              help='Every other city status code; the source does not say whether '
-                                                   'these are on.')
         nearby = None
-        if show_powered or show_unknown:
+        if lights is not None:
             nearby = lights_view.lights_near_offenses(lights, shown, settings.MAP_DECIMALS)
             capped = len(nearby) >= lights_view.MAX_MAP_LIGHTS
             power = nearby['STATUS'].map(lights_view.power_label)
-            keep = (power.eq('Unknown') & show_unknown) | (power.ne('Unknown') & show_powered)
-            nearby = nearby.loc[keep]
-            st.caption(f"{int(power[keep].ne('Unknown').sum()):,} powered and {int(power[keep].eq('Unknown').sum()):,} "
-                       'unknown-power listed streetlights within about 200 m of the mapped offenses'
-                       + (' (capped; those beside the busiest areas first)' if capped else '') + '. Source: '
-                       f'{lights_view.source_line(lights)}.')
-        fig = mapping.map_figure(shown, title, period, lights=nearby, spots=spots, show_offenses=show_offenses)
+            st.caption(f"Click a legend item on the map to show or hide that layer (double-click to show only it). "
+                       f"Streetlight layers: {int(power.ne('Unknown').sum()):,} powered (city record \"Energized\", "
+                       f"not a live outage check) and {int(power.eq('Unknown').sum()):,} with unknown power, within "
+                       'about 200 m of the mapped offenses'
+                       + (' (capped; those beside the busiest areas first)' if capped else '')
+                       + f'. Source: {lights_view.source_line(lights)}.')
+        fig = mapping.map_figure(shown, title, period, lights=nearby, spots=spots, lights_visible=lights_on,
+                                 ui_key=key)
         st.plotly_chart(fig, config={'displaylogo': False}, key=key)
         outside = mapping.view(shown)['outside']
         st.caption(f'{int(cells["offenses"].sum()):,} mapped nighttime reported offenses in {len(cells):,} cells.'

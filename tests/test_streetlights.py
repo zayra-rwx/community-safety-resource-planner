@@ -1,4 +1,5 @@
 """Streetlight proximity: geometry, hand-checked distances, isolation from the score, app wiring."""
+import json
 import math
 from pathlib import Path
 
@@ -149,22 +150,22 @@ def evidence_map(at):
     return [c.proto.spec for c in at.get('plotly_chart') if '"scattermap"' in c.proto.spec][-1]
 
 
-def test_evidence_map_layer_switches_each_control_their_layer():
+def traces(spec):
+    return {t.get('name'): t for t in json.loads(spec)['data']}
+
+
+def test_evidence_map_layers_are_controlled_from_the_legend():
     at, _, _ = overview_and_evidence('1494')  # has both powered and unknown-power lights nearby
     assert any(m.label.startswith('No listed light within') for m in at.metric)
-    for name in ('offenses', 'powered', 'unknown'):
-        assert at.toggle(key=f'map_evidence_{name}').value is True
+    assert not [w for w in at.toggle if w.key and w.key.startswith('map_')]  # no separate layer switches
     spec = evidence_map(at)
-    assert mapping.LIGHT_POWERED in spec and mapping.LIGHT_UNKNOWN in spec and '"colorbar"' in spec
-
-    at.toggle(key='map_evidence_unknown').set_value(False).run()
-    spec = evidence_map(at)
-    assert mapping.LIGHT_POWERED in spec and mapping.LIGHT_UNKNOWN not in spec
-
-    at.toggle(key='map_evidence_offenses').set_value(False).run()
-    assert not at.exception
-    spec = evidence_map(at)
-    assert '"colorbar"' not in spec and '"markers+text"' in spec  # offenses hidden, numbered spots stay
+    layers = traces(spec)
+    for name in (mapping.LEGEND_OFFENSES, mapping.LEGEND_POWERED, mapping.LEGEND_UNKNOWN, mapping.LEGEND_SPOTS):
+        assert layers[name].get('showlegend') is True
+        assert layers[name].get('visible', True) is True  # District Evidence starts with every layer on
+    layout = json.loads(spec)['layout']
+    assert layout['legend']['itemclick'] == 'toggle' and layout['legend']['itemdoubleclick'] == 'toggleothers'
+    assert layout['uirevision'] == 'map_evidence'  # legend choices survive redraws
 
 
 def test_score_and_ranks_are_identical_without_streetlights(monkeypatch):
@@ -237,14 +238,14 @@ def test_evidence_shows_spots_and_numbers_them_on_the_map():
     assert any('"markers+text"' in s and 'Listed streetlight' in s for s in specs)  # spots and lights together
 
 
-def test_overview_map_light_switches_start_off():
+def test_overview_map_streetlight_layers_start_hidden_in_the_legend():
     at = AppTest.from_file(APP, default_timeout=300).run()
-    assert at.toggle(key='map_overview_offenses').value is True
-    assert at.toggle(key='map_overview_powered').value is False and at.toggle(key='map_overview_unknown').value is False
-    assert not any('Listed streetlight' in c.proto.spec for c in at.get('plotly_chart'))
-    at.toggle(key='map_overview_unknown').set_value(True).run()
     assert not at.exception
-    assert any('Listed streetlight' in c.proto.spec for c in at.get('plotly_chart'))
+    spec = next(c.proto.spec for c in at.get('plotly_chart') if '"scattermap"' in c.proto.spec)
+    layers = traces(spec)
+    assert layers[mapping.LEGEND_OFFENSES].get('visible', True) is True
+    assert layers[mapping.LEGEND_POWERED]['visible'] == 'legendonly'
+    assert layers[mapping.LEGEND_UNKNOWN]['visible'] == 'legendonly'
 
 
 def test_only_energized_counts_as_powered():
