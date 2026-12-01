@@ -13,6 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from src.analysis import Filters, eligible_months, selected_interval
+from src.config import FREQUENCY_WEIGHT, PERSISTENCE_WEIGHT
 from src.dashboard import adapters, charts, export, filtering, mapping, settings, style
 from src.dashboard import streetlights as lights_view
 from src.dashboard.loading import file_signature, launch_signature, load_bundle
@@ -20,7 +21,7 @@ from src.streetlights import LIGHTS, PROXIMITY, QUALITY as LIGHTS_QUALITY, RADIU
 from src.dashboard.validation import DataError
 
 log = logging.getLogger('dashboard')
-st.set_page_config(page_title='Streetlight Assessment Planner', page_icon='💡', layout='wide')
+st.set_page_config(page_title='Streetlight Assessment Planner', page_icon=':material/lightbulb:', layout='wide')
 style.inject()
 
 NON_DISTRICT = [f for f in settings.CATEGORY_FILTERS if f[0] != 'districts']
@@ -79,7 +80,7 @@ def defaults(bounds):
     values = {'start': bounds[0] if bounds else None, 'end': bounds[1] if bounds else None,
               'min_active': settings.DEFAULT_MIN_ACTIVE, 'top_n': settings.DEFAULT_TOP_N,
               'sort': settings.DEFAULT_SORT, 'active_district': None, 'evidence_select': None,
-              'compare_select': []}
+              'compare_select': [], 'show_all_columns': False}
     for attr, _, _ in settings.CATEGORY_FILTERS:
         values[f'all_{attr}'] = True
         values[f'sel_{attr}'] = []
@@ -336,9 +337,9 @@ with tabs[0]:
         st.error('Choose a valid date range in the sidebar to see results. Filters are kept as entered.')
     st.subheader('Which districts merit assessment first?')
     k = adapters.kpi_summary(E)
-    st.caption(f'Totals: all {len(E):,} eligible selected districts, active in at least {min_active} month(s); the '
-               f"table limit doesn't change them. Period: {period}. Mapped coverage: {charts.percent(k['coverage'])}.",
-               help=settings.ELIGIBLE_HELP)
+    st.caption(f'{period}. Totals cover all {len(E):,} eligible districts.',
+               help=f'{settings.ELIGIBLE_HELP} Districts must be active in at least {min_active} month(s). The '
+                    f"table limit doesn't change the totals. Mapped coverage: {charts.percent(k['coverage'])}.")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric('Nighttime reported offenses', fmt_int(k['nighttime']))
     c2.metric('Reporting districts', fmt_int(k['districts']))
@@ -350,11 +351,11 @@ with tabs[0]:
     top_n = st.session_state['top_n']
     shown = 'all' if top_n == 'All' else f'top {top_n}'
     st.subheader(f'Ranked reporting districts ({shown} of {len(E):,} eligible)')
-    st.caption(f'Rank compares all {len(universe):,} districts after non-district filters. '
-               f'Recent period: {recent_text}. {settings.DISTRICT_CODE_SHORT}')
-    if zero_night:
-        st.caption(f'{zero_night:,} ranked district(s) have zero nighttime reported offenses: they score 0 and are '
-                   'not listed. See "How zeros are handled" in Methods and Data Quality.')
+    zero_note = (f' {zero_night:,} district(s) with zero nighttime offenses score 0 and are not listed; see "How '
+                 'zeros are handled" in Methods and Data Quality.' if zero_night else '')
+    st.caption(f'Rank compares all {len(universe):,} districts. Select a row to see its evidence.',
+               help=f'Rank is among all districts after non-district filters. Recent period: {recent_text}. '
+                    f'{settings.DISTRICT_CODE_SHORT}{zero_note}')
     controls = st.columns([2.4, 1, 1.25, 1.25], vertical_alignment='bottom')
     sort_label = controls[0].selectbox('Sort table by', list(settings.SORT_OPTIONS), key='sort',
                                        help='Reorders the shown rows only; membership, scores and ranks are unchanged.')
@@ -370,7 +371,8 @@ with tabs[0]:
         active = st.session_state['active_district']
         rows = [st.session_state['_t_order'].index(active)] if active in st.session_state['_t_order'] else []
         key = f"overview_table_{st.session_state['table_nonce']}_{hash((tuple(T['RPT Dist No']), active))}"
-        st.dataframe(display_frame(T, settings.DISPLAY_COLUMNS), hide_index=True, column_config=table_config(),
+        columns = settings.DISPLAY_COLUMNS if st.session_state['show_all_columns'] else settings.COMPACT_COLUMNS
+        st.dataframe(display_frame(T, columns), hide_index=True, column_config=table_config(),
                      on_select=lambda: on_table_select(key), selection_mode='single-row', key=key,
                      selection_default={'selection': {'rows': rows}})
         controls[2].download_button('Worklist CSV', export.worklist_csv(T), file_name='district_worklist.csv',
@@ -382,15 +384,28 @@ with tabs[0]:
             sort_label=sort_label, counts={'U': len(universe), 'E': len(E), 'T': len(T)}, recent=recent),
             file_name='district_worklist_metadata.json', mime='application/json', width='stretch',
             help='Filters, sort, counts, source and formulas behind this worklist.')
-        selected_note, clear_box = st.columns([4, 1], vertical_alignment='center')
+        selected_note, columns_box, clear_box = st.columns([3, 1.3, 1], vertical_alignment='center')
         selected_note.caption(f'Selected district: **{names[active]}**. See District Evidence.' if active else
                               'Select a row to see that district in District Evidence.')
+        columns_box.toggle('Show all columns', key='show_all_columns',
+                           help='Adds Area, Active and Eligible months, Avg/mo and Mapped. Downloads always have '
+                                'all 15 columns.')
         clear_box.button('Clear selection', on_click=clear_active, disabled=active is None, key='clear_button',
                          width='stretch')
-        with st.expander('Score detail: percentiles behind the priority score'):
-            st.markdown(f'{settings.SCORE_FORMULA}. {settings.PERCENTILE_METHOD}.')
-            st.dataframe(display_frame(T, ['Rank', 'RPT Dist No', 'Priority score', 'Frequency percentile',
-                                           'Persistence percentile']), hide_index=True, column_config=table_config())
+        with st.expander('How the priority score works'):
+            st.markdown(
+                f'Each district earns up to **{100 * FREQUENCY_WEIGHT:.0f} points for nighttime volume** and up to '
+                f'**{100 * PERSISTENCE_WEIGHT:.0f} points for persistence** (how many months had any nighttime '
+                'offense), both by percentile among all districts. Tied districts share a percentile, so many '
+                'districts active every month split the top persistence rank. District Evidence shows the '
+                'breakdown for one district.')
+            parts = T.apply(adapters.score_parts, axis=1, result_type='expand')
+            breakdown = display_frame(T, ['Rank', 'RPT Dist No', 'Priority score']).assign(
+                **{'Volume points': parts['volume'].to_numpy(), 'Persistence points': parts['persistence'].to_numpy()})
+            st.dataframe(breakdown, hide_index=True, column_config=dict(
+                table_config(),
+                **{'Volume points': st.column_config.NumberColumn(format='%.1f', help=f'Out of {100 * FREQUENCY_WEIGHT:.0f}'),
+                   'Persistence points': st.column_config.NumberColumn(format='%.1f', help=f'Out of {100 * PERSISTENCE_WEIGHT:.0f}')}))
 
     st.subheader('Approximate offense locations')
     active = st.session_state['active_district']
@@ -429,18 +444,17 @@ with tabs[1]:
         ev = session_memo('evidence', (signature, astuple(filters), active),
                           lambda: adapters.evidence(d, filters, active, universe))
         row = ev['row']
-        m = st.columns(3) + st.columns(3)
-        m[0].metric('Area', adapters.area_label(row['AREA NAME']))
-        m[1].metric('Original rank', fmt_int(row['Rank']))
-        m[2].metric('Priority score', f"{row['Priority score']:.2f}")
-        m[3].metric('Nighttime reported offenses', fmt_int(row['Nighttime reported offenses']))
-        m[4].metric('Active / eligible months', f"{int(row['Active months'])} / {int(row['Eligible months'])}",
-                    help=f"Persistence rate {charts.percent(row['Persistence rate'])}")
-        m[5].metric('Mapped coverage', charts.percent(ev['coverage']),
-                    help=f"{fmt_int(row['Valid mapped nighttime offenses'])} valid mapped nighttime offenses")
         st.markdown(adapters.evidence_sentence(row, period, names[active]))
-        st.caption(f"Persistence rate {charts.percent(row['Persistence rate'])}; recent nighttime offenses "
-                   f"{fmt_int(row['Recent nighttime offenses'])} ({recent_text}).")
+        m = st.columns(4)
+        m[0].metric('Original rank', fmt_int(row['Rank']), help=f"Area: {adapters.area_label(row['AREA NAME'])}")
+        m[1].metric('Priority score', f"{row['Priority score']:.1f}", help=settings.SCORE_FORMULA)
+        m[2].metric('Nighttime reported offenses', fmt_int(row['Nighttime reported offenses']),
+                    help=f"Recent ({recent_text}): {fmt_int(row['Recent nighttime offenses'])}")
+        m[3].metric('Active months', f"{int(row['Active months'])} of {int(row['Eligible months'])}",
+                    help=f"Persistence rate {charts.percent(row['Persistence rate'])}")
+        st.markdown('**Why this score**')
+        st.markdown(adapters.score_sentence(row))
+        show_chart(charts.score_bar(adapters.score_parts(row)), 'No score to show.', 'chart_score_parts')
         fig = charts.monthly_line(ev['monthly'], f'Monthly nighttime reported offenses, {names[active]}', period,
                                   names, partial)
         show_chart(fig, 'No monthly data for this selection.', 'chart_evidence_monthly')
@@ -469,17 +483,17 @@ with tabs[1]:
             if near is None:
                 st.info('No mapped nighttime offenses in this selection, so there is nothing to measure.')
             else:
-                c = st.columns(3)
+                c = st.columns(4)
                 c[0].metric(f'No listed light within {RADIUS_FT} ft', charts.percent(near['no_light_share']),
-                            help=f"{near['no_light']:,} of {near['offenses']:,} mapped nighttime offenses")
+                            help=f"{near['no_light']:,} of {near['offenses']:,} mapped nighttime offenses measured")
                 c[1].metric('Median distance to nearest light', f"{near['median_ft']:,.0f} ft")
-                c[2].metric('Offenses measured', fmt_int(near['offenses']))
                 st.caption('Locations are LAPD hundred-block points, so these are lights near the recorded block, not '
                            'at the exact spot. Lights are listed assets: the data does not say whether they work or how '
                            'bright they are. Not part of the priority score.')
         st.markdown('**Approximate mapped locations for this district**')
         render_map(d, filters, (active,), f'Mapped nighttime reported offenses, {names[active]}', period,
-                   f'Map scope: district {names[active]}', key='map_evidence', lights=lights)
+                   f'Map scope: district {names[active]}; mapped coverage {charts.percent(ev["coverage"])}',
+                   key='map_evidence', lights=lights)
 
 # ------------------------------------------------------------------ comparison
 with tabs[2]:

@@ -110,5 +110,24 @@ def comparison_panels(table, period, names=None):
     return chart_theme(fig)
 
 
+def score_bar(parts):
+    """One stacked bar on a 0-100 scale: the volume part, the persistence part, and the unearned rest."""
+    segments = [('Nighttime volume', parts['volume'], parts['volume_max'], SINGLE),
+                ('Persistence', parts['persistence'], parts['persistence_max'], SERIES[3])]
+    fig = go.Figure()
+    for name, value, most, color in segments:
+        fig.add_trace(go.Bar(x=[value], y=[''], orientation='h', name=name, marker_color=color,
+                             text=[f'{name} {value:.1f} / {most:.0f}'], textposition='inside',
+                             insidetextanchor='middle', textfont=dict(color='#ffffff'),
+                             hovertemplate=f'{name}: %{{x:.1f}} of {most:.0f} points<extra></extra>'))
+    fig.add_trace(go.Bar(x=[max(100 - parts['volume'] - parts['persistence'], 0)], y=[''], orientation='h',
+                         name='Not earned', marker_color='#e1e0d9', hoverinfo='skip'))
+    fig.update_layout(barmode='stack', height=90, margin=dict(l=0, r=0, t=6, b=24), showlegend=False,
+                      xaxis=dict(range=[0, 100], tickvals=[0, 25, 50, 60, 75, 100], ticksuffix='',
+                                 showgrid=False),
+                      yaxis=dict(visible=False))
+    return chart_theme(fig)
+
+
 def percent(value):
     return 'N/A' if value is None or pd.isna(value) else f'{value:.1%}'

@@ -48,11 +48,8 @@ h4, h5 {{ font-weight: 700 !important; }}
 [data-testid="stCaptionContainer"] {{ color: var(--ink-2); font-weight: 500; opacity: 1 !important; }}
 .block-container {{ padding-top: 3.6rem; max-width: 1500px; }}
 
-/* Motion: content fades up when it first appears; respect reduced motion */
-@keyframes fadeUp {{ from {{ opacity: 0; transform: translateY(10px); }} to {{ opacity: 1; transform: none; }} }}
-@keyframes fadeIn {{ from {{ opacity: 0; }} to {{ opacity: 1; }} }}
-[data-testid="stElementContainer"] {{ animation: fadeUp .5s var(--ease) both; }}
-[data-testid="stTabPanel"] {{ animation: fadeIn .4s var(--ease) both; }}
+/* Motion: none on content. Streamlit reruns on every input, so an entrance fade replayed on
+   every filter change (hallmark-streamlit audit, gate F2). Only stale content dims. */
 [data-stale="true"] {{ transition: opacity .35s var(--ease); }}
 @media (prefers-reduced-motion: reduce) {{
   *, *::before, *::after {{ animation: none !important; transition: none !important; }} }}
