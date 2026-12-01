@@ -9,13 +9,13 @@ import plotly.graph_objects as go
 
 from .settings import MAP_DECIMALS, MAP_MAX_CELLS, MAP_VIEW_SHARE as VIEW_SHARE
 from .streetlights import power_label
-from .style import FONT_STACK, HEADING_STACK, NAVY
+from .style import FONT_STACK, HEADING_STACK, NAVY, T
 
 CELL_COLUMNS = ['lat', 'lon', 'offenses', 'districts', 'district_list', 'first_month', 'last_month']
 SEQUENTIAL = ['#cde2fb', '#86b6ef', '#3987e5', '#256abf', '#104281']
-LIGHT_UNKNOWN = '#6b6b6b'  # grey: city record says nothing about power
-LIGHT_POWERED = '#e0a800'  # yellow: city record "Energized"
-SPOT_COLOR = '#c2410c'  # dark orange: distinct from the blue offense scale, white numbers stay readable
+LIGHT_UNKNOWN = T['light-unknown']  # slate: city record says nothing about power
+LIGHT_POWERED = T['light']  # amber: city record "Energized"
+SPOT_COLOR = T['spot']  # dark orange: distinct from the blue offense scale, white numbers stay readable
 
 
 def generalize(mapped, decimals=MAP_DECIMALS):
@@ -85,7 +85,7 @@ def view(cells, share=VIEW_SHARE):
                 outside=int(cells.loc[~inside, 'offenses'].sum()))
 
 
-def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True):
+def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True, height=480):
     """Plotly map of generalized cells; returns None for an empty layer.
 
     ``lights`` (optional) adds listed streetlights beneath the offenses: unknown power in grey,
@@ -103,13 +103,14 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
             if layer.empty:
                 continue
             fig.add_trace(go.Scattermap(
-                lat=layer['lat'], lon=layer['lon'], mode='markers', name='Listed streetlight',
+                lat=layer['lat'], lon=layer['lon'], mode='markers',
+                name='Streetlight, power unknown' if is_unknown else 'Streetlight, powered (city record)',
                 customdata=list(zip(layer['SLID'], layer['STATUS'].map(power_label),
                                     layer['LAMPA'].fillna('not listed'), layer['STATUS'].fillna('blank'))),
                 hovertemplate='<b>Listed streetlight</b> %{customdata[0]}<br>Power: %{customdata[1]}<br>'
                               'Lamp: %{customdata[2]}<br><span style="font-size:11px">City status code: '
                               '%{customdata[3]}</span><extra></extra>',
-                marker=dict(size=size, color=color, opacity=opacity), showlegend=False))
+                marker=dict(size=size, color=color, opacity=opacity), showlegend=True))
     hover = ('<b>%{customdata[0]:,} nighttime reported offenses</b> (approximate cell)<br>'
              'Reporting district(s): %{customdata[1]}<br>'
              'Months with records: %{customdata[2]} to %{customdata[3]}<br>'
@@ -121,24 +122,27 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
     if show_offenses:
         fig.add_trace(go.Scattermap(
             lat=cells['lat'], lon=cells['lon'], mode='markers', customdata=custom, hovertemplate=hover,
-            showlegend=False,
+            name='Nighttime offenses (~100 m cell)', showlegend=True,
             marker=dict(size=size, color=cells['offenses'], colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)],
                         opacity=0.75, colorbar=dict(title=dict(text='Offenses', font=dict(size=11)), thickness=14, x=0.915, xanchor='left'))))
     if spots is not None and not spots.empty:
         # Numbered markers only; street names stay in the table, never in map hover (BUILD_SPEC section 10).
         fig.add_trace(go.Scattermap(
             lat=spots['lat'], lon=spots['lon'], mode='markers+text', text=[str(n) for n in spots['Spot']],
-            textfont=dict(color='#ffffff', size=12), textposition='middle center', showlegend=False,
+            textfont=dict(color=T['surface'], size=12), textposition='middle center', name='Spot to check',
+            showlegend=True,
             customdata=list(zip(spots['Spot'], spots['Offenses with no listed light'])),
             hovertemplate='<b>Spot %{customdata[0]} to check</b><br>%{customdata[1]:,} nighttime offenses with no '
                           'listed streetlight within 150 ft<extra></extra>',
             marker=dict(size=22, color=SPOT_COLOR, opacity=0.95)))
     opening = view(cells)
     fig.update_layout(
-        title=dict(text=title, x=0, font=dict(size=15)),
+        title=dict(text=title, x=0, font=dict(size=13)),
         map=dict(style='carto-positron', zoom=opening['zoom'], center=dict(lat=opening['lat'], lon=opening['lon']),
                  domain=dict(x=[0, 0.9], y=[0, 1])),
-        margin=dict(l=0, r=0, t=40, b=0), height=480,
-        font=dict(family=FONT_STACK, size=13), title_font=dict(family=HEADING_STACK, color=NAVY, size=17),
-        paper_bgcolor='rgba(0,0,0,0)', hoverlabel=dict(font=dict(family=FONT_STACK), bgcolor='#ffffff'))
+        margin=dict(l=0, r=0, t=36 if title else 4, b=0), height=height,
+        legend=dict(orientation='h', yanchor='bottom', y=0.01, x=0.01, xanchor='left', bgcolor=T['surface'],
+                    bordercolor=T['border'], borderwidth=1, font=dict(size=11, color=T['ink-2'])),
+        font=dict(family=FONT_STACK, size=13), title_font=dict(family=HEADING_STACK, color=NAVY, size=13),
+        paper_bgcolor='rgba(0,0,0,0)', hoverlabel=dict(font=dict(family=FONT_STACK), bgcolor=T['surface']))
     return fig

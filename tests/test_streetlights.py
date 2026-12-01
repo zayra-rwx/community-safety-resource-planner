@@ -139,6 +139,7 @@ def overview_and_evidence(code=None):
     assert not at.exception
     table = at.dataframe[0].value.copy()
     code = code or table['RPT Dist No'].iloc[0].split(' · ')[0]
+    at.button_group(key='page').set_value('District Evidence').run()  # sections render one at a time
     at.selectbox(key='evidence_select').select(code).run()
     assert not at.exception
     return at, table, code
@@ -228,9 +229,10 @@ def test_lax_shows_up_labelled_as_an_airport_not_a_street():
 
 def test_evidence_shows_spots_and_numbers_them_on_the_map():
     at = AppTest.from_file(APP, default_timeout=300).run()
+    at.button_group(key='page').set_value('District Evidence').run()  # sections render one at a time
     at.selectbox(key='evidence_select').select('1494').run()
     assert not at.exception
-    assert any('Spots to check on site' in m.value for m in at.markdown)
+    assert any('Spots to check on site' in h.value for h in at.subheader)
     table = next(df.value for df in at.dataframe if 'Near' in df.value.columns)
     assert 'lat' not in table.columns and len(table) >= 1
     specs = [c.proto.spec for c in at.get('plotly_chart')]

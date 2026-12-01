@@ -1,29 +1,26 @@
-# Theme: Hallmark "Almanac" with a civic navy accent. Values come from T in
-# src/dashboard/style.py (one source); change both together.
+# Design system: values come from T in src/dashboard/style.py (one source); change both together.
 [theme]
 base = "light"
-primaryColor = "#1d3f72"
-backgroundColor = "#c4cbd2"
-secondaryBackgroundColor = "#bbc2c8"
-textColor = "#060e15"
-linkColor = "#060e15"
-borderColor = "#a1a9af"
+primaryColor = "#2563eb"
+backgroundColor = "#f8fafc"
+secondaryBackgroundColor = "#f1f5f9"
+textColor = "#0f172a"
+linkColor = "#2563eb"
+borderColor = "#e2e8f0"
 showWidgetBorder = true
-font = "Newsreader:https://fonts.googleapis.com/css2?family=Newsreader:wght@400;500;600;700&display=swap, serif"
-headingFont = "Hanken Grotesk:https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap, sans-serif"
-codeFont = "IBM Plex Mono:https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap, monospace"
-baseFontSize = 16
-baseRadius = "0px"
-buttonRadius = "2px"
-dataframeHeaderBackgroundColor = "#bbc2c8"
-dataframeHeaderTextColor = "#3b434b"
-dataframeBorderColor = "#a1a9af"
-
-[theme.sidebar]
-backgroundColor = "#bbc2c8"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+baseFontSize = 15
+baseRadius = "6px"
+buttonRadius = "6px"
+dataframeHeaderBackgroundColor = "#f8fafc"
+dataframeHeaderTextColor = "#475569"
+dataframeBorderColor = "#e2e8f0"
+chartCategoricalColors = ["#2563eb", "#ea580c", "#059669", "#ca8a04", "#db2777"]
 
 [browser]
 gatherUsageStats = false
 
 [client]
 toolbarMode = "minimal"
+showSidebarNavigation = false

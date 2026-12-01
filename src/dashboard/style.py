@@ -1,148 +1,139 @@
-"""Visual layer: tokens, fonts, the page header and the shared chart theme.
+"""Design system: tokens, the one stylesheet, and the shared chart theme.
 
 Presentation only. Nothing here reads data or calculates metrics, so styling
 changes never require touching analysis or adapters.
 
-Theme: Hallmark "Almanac" (a printed reference register: slate stock, pale sheet,
-blue-black ink, two rule weights, square corners, mono figures), restyled with the
-hallmark-streamlit skill by Jiatong (Thomas) Yin. The team swapped the theme's
-magenta accent for a civic navy. ``T`` is the one source for this stylesheet,
-``.streamlit/config.toml`` and the Plotly theme; keep them in step.
+Product redesign (hallmark-streamlit redesign, team brief 2026-12-01): a bright
+analytics workspace. White surfaces on an off-white canvas, one sans-serif
+family (Inter) with tabular figures, slate text, one blue accent for selection
+and action, amber reserved for streetlights. ``T`` is the single source for this
+stylesheet, ``.streamlit/config.toml``, the Plotly theme and the map colours.
+Layout regions are styled through ``st.container(key=...)`` classes
+(``.st-key-<key>``), which Streamlit documents as stable, never through its
+generated ``st-emotion-cache-*`` classes.
 """
-from html import escape
-
 import streamlit as st
 
 T = {
-    'paper': '#c4cbd2', 'paper-2': '#bbc2c8', 'paper-3': '#aeb5bb',
-    'sheet': '#e5eaef',
-    'ink': '#060e15', 'ink-2': '#182027', 'muted': '#3b434b',
-    'rule': '#a1a9af', 'rule-2': '#2b343b',
-    'accent': '#1d3f72', 'accent-2': '#14305a', 'accent-ink': '#f2f6f9', 'focus': '#1d3f72',
-    'caution': '#7a4a00',
+    'canvas': '#f8fafc',     # application background
+    'surface': '#ffffff',    # panels, tables, charts
+    'ink': '#0f172a',        # primary text
+    'ink-2': '#334155',      # strong secondary text
+    'muted': '#64748b',      # secondary text, captions
+    'border': '#e2e8f0',     # hairlines
+    'border-2': '#cbd5e1',   # control edges
+    'accent': '#2563eb',     # selection, primary action, the one chart series
+    'accent-2': '#93c5fd',   # second part of a split bar (persistence points)
+    'accent-ink': '#ffffff',
+    'accent-soft': '#eff6ff',  # selected and hover states
+    'focus': '#2563eb',
+    'light': '#eab308',      # streetlights, powered (city record)
+    'light-unknown': '#64748b',  # streetlights, power not recorded
+    'spot': '#c2410c',       # spots to check
+    'caution': '#b45309',    # the required non-causal note
 }
 
-FONT_DISPLAY = '"Hanken Grotesk", ui-sans-serif, system-ui, sans-serif'
-FONT_BODY = '"Newsreader", ui-serif, Georgia, serif'
-FONT_FIGURES = '"IBM Plex Mono", ui-monospace, monospace'
-# Names other modules import (mapping.py): the chart and map chrome use the same faces and ink.
-FONT_STACK = FONT_BODY
-HEADING_STACK = FONT_DISPLAY
+FONT = '"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
+# Names other modules import (mapping.py).
+FONT_STACK = FONT
+HEADING_STACK = FONT
 NAVY = T['ink']
 
 _ROOT = '\n'.join(f'  --{name}: {value};' for name, value in T.items())
 
 _CSS = f"""
 <style>
-/* hallmark-streamlit v0.1 · theme: almanac (dealt 1/3, accent changed to civic navy by the team) · shape: app screen · posture: restrained · genre: editorial */
-/* critique: the slate page with ruled sheets reads as a city register; the remaining tell is Streamlit's own widget chrome, which stays because config, not CSS, owns it */
+/* hallmark-streamlit v0.1 · theme: custom (team brief: light canvas, slate ink, blue accent) · shape: app screen · posture: restrained · genre: modern-minimal */
+/* critique: Streamlit still draws its own widget internals (date picker, multiselect tags); they are themed through config, not restyled, to stay stable across releases */
 /* waive 63: district labels keep the middle dot (code, area, street); tested and how managers find districts (docs/agent/agent-log.md #1) */
-@import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+/* waive 1: Inter is the team's requested face (redesign brief, 2026-12-01); one family across UI, tables and charts */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 :root {{
 {_ROOT}
-  --rule-hair: 1px; --rule-bar: 2px; --radius: 0; --radius-control: 2px;
+  --radius: 6px; --radius-lg: 8px;
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
   --dur-micro: 120ms;
 }}
 
 html, body {{ overflow-x: clip; }}
-html, body, .stApp, .stMarkdown, p, li, label, input, textarea, select,
-[data-testid="stCaptionContainer"] {{ font-family: {FONT_BODY}; }}
-.stApp {{ color: var(--ink); }}
-.block-container {{ padding-top: 3.4rem; max-width: 1440px; margin: 0 auto; }}
+html, body, .stApp, p, li, label, input, textarea, select, button, [data-testid="stCaptionContainer"] {{
+  font-family: {FONT}; }}
+.stApp {{ background: var(--canvas); color: var(--ink); }}
+[data-testid="stHeader"] {{ background: transparent; height: 0; }}
+.block-container {{ padding: var(--space-3) var(--space-6) var(--space-6); max-width: 1880px; margin: 0 auto; }}
 
-/* Heads: Hanken Grotesk, sentence case, one firm rule under section heads */
-h1, h2, h3, h4, h5, h6 {{ font-family: {FONT_DISPLAY} !important; font-weight: 600 !important;
-  letter-spacing: -0.02em; color: var(--ink) !important; }}
-[data-testid="stMainBlockContainer"] h3 {{ border-bottom: var(--rule-bar) solid var(--rule-2);
-  padding-bottom: var(--space-2); margin-top: var(--space-5); }}
-[data-testid="stCaptionContainer"] {{ color: var(--muted); opacity: 1 !important; }}
-[data-testid="stMainBlockContainer"] h3 + div [data-testid="stCaptionContainer"],
-[data-testid="stHeading"] + [data-testid="stElementContainer"] [data-testid="stCaptionContainer"] {{ margin-top: var(--space-2); }}
-.stMarkdown p, .stMarkdown li {{ line-height: 1.55; }}
-/* Prose holds a reading measure; tables, tiles and charts keep the full width */
-[data-testid="stMarkdownContainer"] > p, [data-testid="stMarkdownContainer"] > ul {{ max-width: 72ch; }}
-/* Small run-in heads ("Why this score") in the display face, more air above than below */
-[data-testid="stMarkdownContainer"] > p:only-child > strong:only-child {{ font-family: {FONT_DISPLAY}; font-weight: 600;
-  font-size: 1.05rem; display: block; margin-top: var(--space-4); }}
-code {{ font-family: {FONT_FIGURES}; font-size: .92em; }}
-/* Figures typed into controls match the rest of the page's numerals */
-[data-testid="stDateInput"] input, [data-testid="stNumberInput"] input {{ font-family: {FONT_FIGURES};
-  font-variant-numeric: tabular-nums; font-size: .95em; }}
+/* Type: one family, compact scale, tabular figures */
+h1, h2, h3, h4, h5, h6 {{ font-family: {FONT} !important; color: var(--ink) !important; letter-spacing: -0.01em; }}
+h1 {{ font-size: 1.5rem !important; font-weight: 600 !important; padding: 0 !important; }}
+h2 {{ font-size: 1.15rem !important; font-weight: 600 !important; }}
+h3 {{ font-size: 1.05rem !important; font-weight: 600 !important; padding: var(--space-3) 0 var(--space-1) !important; }}
+h4 {{ font-size: .95rem !important; font-weight: 600 !important; }}
+.stMarkdown p, .stMarkdown li {{ line-height: 1.55; font-size: .95rem; }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{ color: var(--muted) !important; opacity: 1 !important;
+  font-size: .85rem; }}
+[data-testid="stMarkdownContainer"] > p {{ max-width: 90ch; }}
+code {{ font-size: .85em; }}
 
-/* Motion: state only. No entrance animation (Streamlit reruns on every input). */
-[data-stale="true"] {{ transition: opacity var(--dur-micro) linear; }}
+/* Motion: state only */
 @media (prefers-reduced-motion: reduce) {{
   *, *::before, *::after {{ animation: none !important; transition: none !important; }} }}
-
-/* Focus stays visible on every control */
 :focus-visible {{ outline: 2px solid var(--focus) !important; outline-offset: 2px; }}
 
-/* Header: one ink band, sheet-coloured type, no glow, no eyebrow */
-.hero {{ background: var(--ink); color: var(--sheet); padding: var(--space-5) var(--space-6);
-  border-radius: var(--radius); margin-bottom: var(--space-4); }}
-.hero [data-testid="stHeaderActionElements"], .hero h1 a {{ display: none !important; }}
-.hero h1 {{ color: var(--sheet) !important; font-size: 2rem; line-height: 1.1; margin: 0 0 var(--space-2);
-  padding: 0; letter-spacing: -0.03em; }}
-.hero p {{ color: var(--sheet); font-size: 1.05rem; max-width: 70ch; margin: 0; }}
-.hero .program {{ color: var(--paper); font-size: .92rem; margin-top: var(--space-2); }}
+/* Top bar: name, section navigation, data freshness in one row */
+.st-key-topbar {{ border-bottom: 1px solid var(--border); padding: 0 0 var(--space-2); margin-bottom: var(--space-4); }}
+.st-key-topbar p {{ margin: 0; }}
+.st-key-brand p {{ font-weight: 600; font-size: .95rem; color: var(--ink); white-space: nowrap; }}
+.st-key-brand [data-testid="stCaptionContainer"] p {{ font-weight: 400; font-size: .8rem; }}
+.st-key-freshness p {{ font-size: .85rem; color: var(--muted); text-align: right; white-space: nowrap; margin: 0; }}
+.st-key-freshness [data-testid="stMarkdownContainer"] {{ display: flex; justify-content: flex-end; }}
+.st-key-freshness strong {{ color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }}
+.st-key-nav [data-testid="stButtonGroup"] button {{ border: 0; background: transparent; color: var(--muted);
+  font-weight: 500; border-radius: var(--radius); padding: var(--space-1) var(--space-3); }}
+.st-key-nav [data-testid="stButtonGroup"] button:hover {{ color: var(--ink); background: var(--accent-soft); }}
+.st-key-nav [data-testid="stButtonGroup"] button[aria-checked="true"],
+.st-key-nav [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] {{
+  color: var(--accent); background: var(--accent-soft); }}
 
-/* The two required notices: ruled sheets, heads in ink, no icon tiles or side stripes */
-.callouts {{ display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: 0 0 var(--space-3); }}
-@media (max-width: 900px) {{ .callouts {{ grid-template-columns: 1fr; }} }}
-.callout {{ background: var(--sheet); border-top: var(--rule-bar) solid var(--rule-2);
-  padding: var(--space-3) var(--space-4); font-size: .95rem; line-height: 1.5; color: var(--ink); }}
-.callout.caution {{ border-top-color: var(--caution); }}
-.callout b {{ display: block; font-family: {FONT_DISPLAY}; font-weight: 600; margin-bottom: var(--space-1); }}
+/* Page head and the required note */
+.st-key-pagehead h1 {{ margin-bottom: 0; }}
+/* Plain text, no box: a bordered container clipped its own second line (Streamlit fixes the
+   element height before the text wraps). */
+.st-key-notice {{ margin-bottom: var(--space-2); }}
+.st-key-notice [data-testid="stCaptionContainer"] p {{ color: var(--ink-2) !important; margin: 0; }}
+.st-key-notice strong {{ color: var(--caution); font-weight: 600; }}
 
-/* Facts under the header */
-.chips {{ display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--space-1) 0 var(--space-2);
-  padding: var(--space-2) 0; border-top: var(--rule-hair) solid var(--rule); border-bottom: var(--rule-hair) solid var(--rule); }}
-.chip {{ font-size: .92rem; color: var(--muted); }}
-.chip b {{ color: var(--ink); font-family: {FONT_FIGURES}; font-weight: 500; font-size: .92em; }}
+/* Filter toolbar: one surface strip, controls aligned on one baseline */
+.st-key-filters {{ background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4) var(--space-2); margin-bottom: var(--space-4); }}
+.st-key-filters [data-testid="stCheckbox"] label p {{ font-size: .85rem; }}
+.st-key-activefilters [data-testid="stCaptionContainer"] p {{ color: var(--ink-2); }}
 
-/* Stat row: figures in mono on the sheet, divided by hairlines, no cards */
-[data-testid="stMetric"] {{ background: var(--sheet); border-top: var(--rule-bar) solid var(--rule-2);
-  padding: var(--space-3) var(--space-4); border-radius: var(--radius); }}
-[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {{ font-family: {FONT_FIGURES} !important; font-weight: 500 !important;
-  font-variant-numeric: tabular-nums; font-size: 1.7rem !important; color: var(--ink) !important;
-  letter-spacing: -0.02em; }}
-[data-testid="stMetricLabel"] {{ min-height: 2.7em; align-items: flex-start; justify-content: flex-start; }}
-[data-testid="stMetricLabel"] p {{ font-family: {FONT_BODY}; font-weight: 500; color: var(--muted); line-height: 1.35; }}
-[data-testid="stMetricLabel"] * {{ white-space: normal !important; overflow: visible !important;
-  text-overflow: clip !important; }}
+/* KPI strip: one row, figures left-aligned, hairline dividers, no cards */
+.st-key-kpis {{ background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }}
+.st-key-kpis [data-testid="stColumn"] + [data-testid="stColumn"] {{ border-left: 1px solid var(--border);
+  padding-left: var(--space-4); }}
+[data-testid="stMetric"] {{ padding: 0; background: transparent; }}
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {{ font-size: 1.45rem !important; font-weight: 600 !important;
+  font-variant-numeric: tabular-nums; color: var(--ink) !important; }}
+[data-testid="stMetricLabel"] p {{ font-size: .8rem; font-weight: 500; color: var(--muted); }}
+[data-testid="stMetricLabel"] * {{ white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }}
 
-/* Tabs: grotesk labels, the selected one underlined in the accent */
-[data-testid="stTabs"] [role="tablist"] {{ gap: var(--space-1); border-bottom: var(--rule-hair) solid var(--rule-2); }}
-[data-testid="stTab"] {{ border-radius: var(--radius); padding: var(--space-2) var(--space-4) !important; }}
-[data-testid="stTab"] p {{ font-family: {FONT_DISPLAY}; font-weight: 600; font-size: 1rem; color: var(--muted); }}
-[data-testid="stTab"]:hover {{ background: var(--paper-2); }}
-[data-testid="stTab"][aria-selected="true"] p {{ color: var(--ink); }}
-.react-aria-SelectionIndicator {{ background: var(--accent) !important; height: var(--rule-bar) !important; }}
-
-/* Controls: 2px corners, no lift */
-.stButton button, .stDownloadButton button, .stLinkButton a {{ border-radius: var(--radius-control);
-  font-family: {FONT_DISPLAY}; font-weight: 500; background: transparent; border: var(--rule-hair) solid var(--ink);
-  color: var(--ink); }}
-.stButton button:hover, .stDownloadButton button:hover, .stLinkButton a:hover {{ background: var(--sheet);
-  border-color: var(--ink); color: var(--ink); }}
-.stButton button:disabled {{ border-color: var(--rule); color: var(--muted); }}
-[data-baseweb="select"] > div, [data-baseweb="input"] {{ border-radius: var(--radius-control) !important; }}
-
-/* Surfaces: sheets laid on the slate, hairlines, no shadows */
-[data-testid="stExpander"] details {{ border-radius: var(--radius); border: var(--rule-hair) solid var(--rule);
-  background: var(--sheet); }}
-[data-testid="stExpander"] summary p {{ font-family: {FONT_DISPLAY}; font-weight: 600; }}
-[data-testid="stDataFrame"], [data-testid="stTable"] {{ border-top: var(--rule-bar) solid var(--rule-2); }}
-[data-testid="stPlotlyChart"] {{ background: var(--sheet); border-top: var(--rule-bar) solid var(--rule-2);
-  padding: var(--space-2) var(--space-3); }}
+/* Panels: surfaces with one hairline; the map and table are the workspace */
+.st-key-panel_table, .st-key-panel_map, .st-key-panel_left, .st-key-panel_right {{ background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); }}
+[data-testid="stPlotlyChart"] {{ background: var(--surface); border-radius: var(--radius); }}
+[data-testid="stDataFrame"] {{ border: 1px solid var(--border); border-radius: var(--radius); }}
+[data-testid="stExpander"] details {{ background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }}
+[data-testid="stExpander"] summary p {{ font-weight: 500; font-size: .92rem; }}
 [data-testid="stAlert"] {{ border-radius: var(--radius); }}
 
-/* Sidebar: one paper step */
-[data-testid="stSidebar"] {{ background: var(--paper-2); border-right: var(--rule-hair) solid var(--rule); }}
-[data-testid="stSidebar"] h2 {{ font-size: 1.25rem; }}
-[data-testid="stSidebar"] h3 {{ font-size: 1.02rem; margin-top: var(--space-3); }}
+/* Controls */
+.stButton button, .stDownloadButton button {{ border-radius: var(--radius); font-weight: 500; font-size: .88rem; }}
+[data-baseweb="select"] > div, [data-baseweb="input"], [data-testid="stDateInput"] input {{ border-radius: var(--radius) !important; }}
+[data-testid="stDateInput"] input, [data-testid="stNumberInput"] input {{ font-variant-numeric: tabular-nums; }}
+[data-testid="stPopoverBody"] {{ min-width: 360px; }}
 </style>
 """
 
@@ -152,36 +143,16 @@ def inject():
     st.markdown(_CSS, unsafe_allow_html=True)
 
 
-def hero(title, purpose, eyebrow):
-    """Ink band with the title and purpose; the program name follows as a plain line, never an eyebrow."""
-    st.markdown(f'<div class="hero"><h1>{escape(title)}</h1><p>{escape(purpose)}</p>'
-                f'<p class="program">Part of the {escape(eyebrow)}</p></div>', unsafe_allow_html=True)
-
-
-def callouts(warning, limitation):
-    """The required non-causal warning and the streetlight note, as two ruled sheets."""
-    st.markdown(
-        '<div class="callouts">'
-        f'<div class="callout caution"><b>Not a causal finding</b>{escape(warning)}</div>'
-        f'<div class="callout"><b>Rankings use reported offenses only</b>{escape(limitation)}</div>'
-        '</div>', unsafe_allow_html=True)
-
-
-def chips(items):
-    """Row of (label, value) facts under the header."""
-    html = ''.join(f'<span class="chip">{escape(k)} <b>{escape(v)}</b></span>' for k, v in items)
-    st.markdown(f'<div class="chips">{html}</div>', unsafe_allow_html=True)
-
-
 def chart_theme(fig):
-    """Shared Plotly theme from the same tokens: ink type, hairline grid, no motion."""
-    fig.update_layout(font=dict(family=FONT_BODY, color=T['ink-2'], size=13),
-                      title_font=dict(family=FONT_DISPLAY, color=T['ink'], size=17),
+    """Shared Plotly theme from the same tokens: one family, slate text, hairline grid, no motion."""
+    fig.update_layout(font=dict(family=FONT, color=T['ink-2'], size=12),
+                      title_font=dict(family=FONT, color=T['ink'], size=14),
                       paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                      hoverlabel=dict(font=dict(family=FONT_BODY, size=13, color=T['ink']), bgcolor=T['sheet'],
-                                      bordercolor=T['rule-2']))
-    fig.update_xaxes(gridcolor=T['rule'], linecolor=T['rule-2'], zerolinecolor=T['rule-2'],
-                     tickfont=dict(color=T['muted'], family=FONT_FIGURES))
-    fig.update_yaxes(gridcolor=T['rule'], linecolor=T['rule-2'], zerolinecolor=T['rule-2'],
-                     tickfont=dict(color=T['muted'], family=FONT_FIGURES))
+                      legend=dict(font=dict(size=12, color=T['ink-2'])),
+                      hoverlabel=dict(font=dict(family=FONT, size=12, color=T['ink']), bgcolor=T['surface'],
+                                      bordercolor=T['border-2']))
+    fig.update_xaxes(gridcolor=T['border'], linecolor=T['border-2'], zerolinecolor=T['border-2'],
+                     tickfont=dict(color=T['muted']), title_font=dict(color=T['muted'], size=12))
+    fig.update_yaxes(gridcolor=T['border'], linecolor=T['border-2'], zerolinecolor=T['border-2'],
+                     tickfont=dict(color=T['muted']), title_font=dict(color=T['muted'], size=12))
     return fig

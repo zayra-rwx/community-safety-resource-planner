@@ -14,7 +14,7 @@ SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4']  # fixed catego
 SYMBOLS = ['circle', 'square', 'diamond', 'triangle-up', 'x']
 DASHES = ['solid', 'dash', 'dot', 'dashdot', 'longdash']
 SINGLE = T['accent']  # the one series a chart argues from (theme accent)
-MUTED = T['paper-3']  # remainder and context bars
+MUTED = T['border-2']  # remainder and context bars
 
 
 def _layout(fig, title, period, y_title, height=380):
@@ -30,7 +30,7 @@ def _mark_partial(fig, months):
     for month in months:
         month = pd.Timestamp(month)
         fig.add_shape(type='rect', xref='x', yref='paper', x0=month - pd.Timedelta(days=14),
-                      x1=month + pd.Timedelta(days=14), y0=0, y1=1, fillcolor=T['paper'], opacity=0.5, line_width=0, layer='below')
+                      x1=month + pd.Timedelta(days=14), y0=0, y1=1, fillcolor=T['border'], opacity=0.5, line_width=0, layer='below')
         fig.add_annotation(xref='x', yref='paper', x=month, y=1, yanchor='bottom', showarrow=False,
                            text='Partial month', font=dict(size=11, color=T['muted']))
 
@@ -113,7 +113,7 @@ def comparison_panels(table, period, names=None):
 def score_bar(parts):
     """One stacked bar on a 0-100 scale: the volume part, the persistence part, and the unearned rest."""
     segments = [('Nighttime volume', parts['volume'], parts['volume_max'], SINGLE),
-                ('Persistence', parts['persistence'], parts['persistence_max'], SERIES[3])]
+                ('Persistence', parts['persistence'], parts['persistence_max'], T['accent-2'])]
     fig = go.Figure()
     for name, value, most, color in segments:
         fig.add_trace(go.Bar(x=[value], y=[''], orientation='h', name=name, marker_color=color,
@@ -121,9 +121,9 @@ def score_bar(parts):
                              insidetextanchor='middle', textfont=dict(color=T['accent-ink'] if color == SINGLE else T['ink']),
                              hovertemplate=f'{name}: %{{x:.1f}} of {most:.0f} points<extra></extra>'))
     fig.add_trace(go.Bar(x=[max(100 - parts['volume'] - parts['persistence'], 0)], y=[''], orientation='h',
-                         name='Not earned', marker_color=T['paper-3'], hoverinfo='skip'))
+                         name='Not earned', marker_color=T['border'], hoverinfo='skip'))
     fig.update_layout(barmode='stack', height=90, margin=dict(l=0, r=0, t=6, b=24), showlegend=False,
-                      xaxis=dict(range=[0, 100], tickvals=[0, 25, 50, 60, 75, 100], ticksuffix='',
+                      xaxis=dict(range=[0, 100], tickvals=[0, 60, 100], ticksuffix='',
                                  showgrid=False),
                       yaxis=dict(visible=False))
     return chart_theme(fig)

@@ -17,6 +17,8 @@ def test_labels_appear_across_page_but_not_in_map_hover():
     street = near.removeprefix('near ')
     assert near.startswith('near ') and street
 
+    at.button_group(key='page').set_value('District Evidence').run()  # sections render one at a time
+
     at.selectbox(key='evidence_select').select(code).run()
     assert not at.exception
     assert any(f'{label} had' in m.value for m in at.markdown)
