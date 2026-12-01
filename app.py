@@ -183,8 +183,10 @@ def render_map(d, filters, ids, title, period, scope_label, key, lights=None, sp
             st.caption(f'Rendering reduced to the {len(shown):,} busiest of {len(cells):,} cells; counts are unaffected.')
         nearby = None
         if lights is not None and st.toggle('Show listed streetlights (grey dots)', value=lights_on, key=f'{key}_lights'):
-            nearby = lights_view.lights_in_view(lights, mapping.view_box(shown))
-            st.caption(f'{len(nearby):,} listed streetlights shown around this area. Source: '
+            nearby = lights_view.lights_near_offenses(lights, shown, settings.MAP_DECIMALS)
+            st.caption(f'{len(nearby):,} listed streetlights within about 200 m of the mapped offenses'
+                       + (' (capped; those beside the busiest areas first)' if len(nearby) >= lights_view.MAX_MAP_LIGHTS
+                          else '') + '. Source: '
                        f'{lights_view.source_line(lights)}. Listing shows location only, not whether a light works.')
         fig = mapping.map_figure(shown, title, period, lights=nearby, spots=spots)
         st.plotly_chart(fig, config={'displaylogo': False}, key=key)

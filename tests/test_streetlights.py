@@ -88,14 +88,21 @@ def sl_within():
     return f'lights_within_{sl.RADIUS_FT}ft'
 
 
-def test_map_lights_stay_in_the_view_box_and_are_capped(monkeypatch):
-    points = pd.DataFrame({'SLID': ['in', 'edge', 'out'], 'lat': [34.05, 34.0615, 34.20], 'lon': [-118.25, -118.25, -118.25],
-                           'STATUS': 'AsBuilt', 'LAMPA': '55W LED'})
+def test_map_lights_follow_the_offenses_not_the_map_centre():
+    # Regression: lights were picked nearest the map centre, so a map over two far-apart areas
+    # drew a disc of lights between them where there were no offenses.
+    cells = pd.DataFrame({'lat': [34.050, 34.150], 'lon': [-118.250, -118.450], 'offenses': [50, 5]})
+    points = pd.DataFrame({
+        'SLID': ['busy', 'busy_edge', 'quiet', 'middle', 'far_out'],
+        'lat': [34.0503, 34.0520, 34.1502, 34.1000, 34.0550],
+        'lon': [-118.2502, -118.2480, -118.4498, -118.3500, -118.2500],
+        'STATUS': 'AsBuilt', 'LAMPA': '55W LED'})
     lights = lights_view.Lights(points, pd.DataFrame(), {})
-    box = (34.04, 34.06, -118.26, -118.24)
-    assert list(lights_view.lights_in_view(lights, box)['SLID']) == ['in', 'edge']
-    monkeypatch.setattr(lights_view, 'MAX_MAP_LIGHTS', 1)
-    assert list(lights_view.lights_in_view(lights, box)['SLID']) == ['in']
+    near = lights_view.lights_near_offenses(lights, cells, decimals=3)
+    assert set(near['SLID']) == {'busy', 'busy_edge', 'quiet'}  # 'middle' sits between areas; 'far_out' is 500 m off
+    capped = lights_view.lights_near_offenses(lights, cells, decimals=3, cap=2)
+    assert set(capped['SLID']) == {'busy', 'busy_edge'}  # over the cap, the busiest area's lights come first
+    assert lights_view.lights_near_offenses(lights, cells.iloc[:0], decimals=3) is None
 
 
 # ------------------------------------------------------------------ independent check on the real data

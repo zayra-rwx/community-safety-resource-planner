@@ -87,7 +87,7 @@ Run it locally with `python -m src.refresh` (downloads about 180 MB), or with
 Implements the BUILD_SPEC section 5 extension.
 
 - **Source:** City of Los Angeles STLIGHT, `data.lacity.org` dataset `twzm-wihy`,
-  Bureau of Street Lighting, CC0. Imported 2026-12-01 (portal update 2026-11-12):
+  Bureau of Street Lighting, CC0. Imported 2026-12-01 (portal update 2026-11-05):
   222,137 lights, all kept. Every `SLID` is unique, every `POINT (lon lat)` parses,
   and none fall outside the coordinate box. Statuses: AsBuilt 210,504, Energized
   9,665, Not BSL Maintained 1,967, blank 1. All are included; the file has no

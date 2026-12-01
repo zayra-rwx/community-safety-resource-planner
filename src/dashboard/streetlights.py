@@ -13,8 +13,8 @@ from ..streetlights import LIGHTS, PROXIMITY, QUALITY, RADIUS_FT
 
 log = logging.getLogger(__name__)
 WITHIN = f'lights_within_{RADIUS_FT}ft'
-MAX_MAP_LIGHTS = 6000
-MAP_MARGIN_DEG = 0.002  # about 700 ft around the district's busiest area
+MAX_MAP_LIGHTS = 8000
+NEAR_CELLS = 2  # draw lights within 2 map cells (about 200 m) of any mapped offense cell
 
 
 @dataclass(frozen=True)
@@ -66,18 +66,30 @@ def summary_columns(d, filters, district_ids, lights, mapped_records):
     return pd.DataFrame(rows)
 
 
-def lights_in_view(lights, view_box):
-    """Listed lights inside the map's opening box (plus a margin), nearest the centre first, capped."""
-    if lights is None or view_box is None:
+def lights_near_offenses(lights, cells, decimals, reach=NEAR_CELLS, cap=MAX_MAP_LIGHTS):
+    """Listed lights within ``reach`` map cells (about 100 m each) of any mapped offense cell.
+
+    Lights follow the offenses, not the map's centre: a map spanning several districts once drew
+    a disc of lights around a point between them. Over the cap, lights beside the busiest offense
+    cells are kept first.
+    """
+    if lights is None or cells is None or cells.empty:
         return None
-    lat_low, lat_high, lon_low, lon_high = view_box
+    scale = 10 ** decimals
+    cell_lat = (cells['lat'].astype(float) * scale).round().astype('int64').to_numpy()
+    cell_lon = (cells['lon'].astype(float) * scale).round().astype('int64').to_numpy()
+    weight = cells['offenses'].to_numpy()
+    offsets = range(-reach, reach + 1)
+    near = pd.DataFrame({
+        'lat_i': [la + i for la in cell_lat for i in offsets for _ in offsets],
+        'lon_i': [lo + j for lo in cell_lon for _ in offsets for j in offsets],
+        'priority': [w for w in weight for _ in offsets for _ in offsets],
+    }).groupby(['lat_i', 'lon_i'], as_index=False)['priority'].max()
     p = lights.points
-    inside = p.loc[p['lat'].between(lat_low - MAP_MARGIN_DEG, lat_high + MAP_MARGIN_DEG)
-                   & p['lon'].between(lon_low - MAP_MARGIN_DEG, lon_high + MAP_MARGIN_DEG)]
-    if len(inside) > MAX_MAP_LIGHTS:
-        centre = ((inside['lat'] - (lat_low + lat_high) / 2) ** 2 + (inside['lon'] - (lon_low + lon_high) / 2) ** 2)
-        inside = inside.loc[centre.nsmallest(MAX_MAP_LIGHTS).index]
-    return inside
+    keyed = p.assign(lat_i=(p['lat'] * scale).round().astype('int64'), lon_i=(p['lon'] * scale).round().astype('int64'))
+    shown = keyed.merge(near, on=['lat_i', 'lon_i'], how='inner')
+    shown = shown.sort_values(['priority', 'SLID'], ascending=[False, True]).head(cap)
+    return shown.drop(columns=['lat_i', 'lon_i', 'priority'])
 
 
 SPOT_COLUMNS = ['Spot', 'Near', 'Offenses with no listed light', 'Months with these offenses',
