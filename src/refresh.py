@@ -139,8 +139,9 @@ def summary(old, new, old_top, new_top, streetlight_note):
     entered = [code for code in new_top if code not in old_top]
     left = [code for code in old_top if code not in new_top]
     return (f"# Monthly data refresh, {datetime.now(timezone.utc):%Y-%m-%d}\n\n"
-            'Automatic update of the LAPD NIBRS source. Every check in `src/refresh.py`, the cleaning '
-            'validation and the test suite passed before this was merged.\n\n'
+            'Automatic update of the LAPD NIBRS source. Every check in `src/refresh.py` and the cleaning '
+            'validation passed. The monthly workflow merges this only if the test suite also passes; a '
+            'local run is not merged.\n\n'
             f'| | Before | After |\n| --- | --- | --- |\n{table}\n\n'
             f"**Top 10 districts now:** {', '.join(new_top)}\n\n"
             f"- Entered the top 10: {', '.join(entered) or 'none'}\n"

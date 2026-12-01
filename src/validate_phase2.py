@@ -55,7 +55,8 @@ def main():
                   recent_start=str(recent[0].date()), recent_end=str(recent[1].date()),
                   recent_nighttime_offenses=int(expected_recent),
                   checks='Full-data count, monthly, coverage, category, filter, comparison and recent-period reconciliations passed',
-                  spatial='Unavailable: approved streetlight GIS input absent')
+                  spatial='Streetlight proximity is context only and is checked separately '
+                          '(src.streetlights, reports/streetlights/quality.json); not used in any metric')
     (REPORTS / 'backend_validation.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(report, indent=2))
     print(rank.head(5).to_string(index=False))

@@ -71,3 +71,18 @@ and no exceptions at 1440x900 and 1920x1080 in all four sections. Data load chec
 
 The skill's useful output kept in the app is the audit-driven density and score work (rows 2-6). The two
 whole-look passes are documented here as tried and declined.
+
+## Refresh-reviewer agent, first run (2026-12-01)
+
+Agent: [`.claude/agents/refresh-reviewer.md`](../../.claude/agents/refresh-reviewer.md) (a subagent, not a
+skill), run on a local trial refresh of the December 1 LAPD file in a separate git worktree. Its review:
+[`docs/refresh-reviews/2026-12-01-trial.md`](../refresh-reviews/2026-12-01-trial.md). We verified that it
+wrote only its review file and re-ran the facts script: its numbers match.
+
+| # | Agent finding | Decision | Why | Evidence |
+| --- | --- | --- | --- | --- |
+| 24 | `reports/refresh/latest.md` says the refresh "was merged" even on a local run | **Accepted** | The summary runs before the merge, so the claim could be false. It now says the workflow merges only if the tests also pass. | `src/refresh.py` summary text |
+| 25 | `backend_validation.json` still says streetlight input is "Unavailable" | **Accepted** | Stale since streetlights were added. Wording updated in the generator and the committed report. | `src/validate_phase2.py`, `reports/phase2/backend_validation.json` |
+| 26 | Source file 10.5% smaller with 7.2% more rows | **Accepted as explained, no change** | The new portal date format is shorter; dates parse 100% and columns match. | technical notes, refresh step 3 |
+| 27 | 27 blank `LOCATION` values appeared | **Noted, no change** | Coordinates unaffected; worth watching next month. Spots and district labels already skip blank locations. | `data_quality.json` |
+| 28 | Verdict "Trustworthy with notes"; top 10 unchanged | **Accepted** | Matches our independent rerun of `src.review_refresh`. | review file |
