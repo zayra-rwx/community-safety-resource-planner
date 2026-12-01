@@ -99,6 +99,16 @@ so import `RPT Dist No` as text to retain leading zeros.
 | `BUILD_SPEC.md`, `project-start.md`, `members.md` | Project specification, vision and team |
 | `docs/technical-notes.md` | Deployment, metric definitions, backend API and earlier workflow |
 
+## Agent in our workflow
+
+We use the `hallmark-streamlit` Claude Code skill, written by teammate Jiatong
+(Thomas) Yin ([github.com/jiatongy-svg/hallmark-streamlit](https://github.com/jiatongy-svg/hallmark-streamlit)),
+a Streamlit port of [Hallmark](https://github.com/Nutlope/hallmark) (Together AI, MIT).
+It lives in [.claude/skills/](.claude/skills/). Our PORTS instructions are in
+[PORTS.md](.claude/skills/hallmark-streamlit/PORTS.md), its audit of the dashboard in
+[docs/agent/hallmark-audit.md](docs/agent/hallmark-audit.md), and what we accepted or
+rejected in [docs/agent/agent-log.md](docs/agent/agent-log.md).
+
 ## Troubleshooting
 
 - **Changes under `src/` don't appear, or an `AttributeError` names a new function:**
