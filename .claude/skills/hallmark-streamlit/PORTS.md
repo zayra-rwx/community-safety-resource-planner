@@ -34,8 +34,9 @@ does this district rank where it does?"
   streetlight caveats (listed assets, not condition; not part of the score).
 - Keep the district label format `0182 · Central · near S Flower St`. It is tested
   and it is how managers find districts.
-- No full re-theme: polish depth only (copy, layout order, grouping, what is
-  shown by default). The deadline leaves no time to re-record against a new look.
+- No full redesign. Polish (copy, layout order, grouping, what is shown by
+  default) and, since 2026-12-01 by team decision, a **restyle** (config,
+  stylesheet and chart theme only) are allowed; record the video after any restyle.
 - After any approved change: `python -m pytest -q` must pass, and the app must load
   (`python -m src.dashboard.check_load`).
 
