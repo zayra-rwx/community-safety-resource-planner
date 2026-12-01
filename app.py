@@ -165,7 +165,7 @@ def display_frame(frame, columns):
     return out
 
 
-def render_map(d, filters, ids, title, period, scope_label, key, lights=None, spots=None):
+def render_map(d, filters, ids, title, period, scope_label, key, lights=None, spots=None, lights_on=True):
     """Map is isolated: any failure leaves metrics/tables/export usable.
 
     With ``lights`` loaded, a toggle adds listed streetlights around the map's opening area.
@@ -182,7 +182,7 @@ def render_map(d, filters, ids, title, period, scope_label, key, lights=None, sp
         if reduced:
             st.caption(f'Rendering reduced to the {len(shown):,} busiest of {len(cells):,} cells; counts are unaffected.')
         nearby = None
-        if lights is not None and st.toggle('Show listed streetlights (grey dots)', value=True, key=f'{key}_lights'):
+        if lights is not None and st.toggle('Show listed streetlights (grey dots)', value=lights_on, key=f'{key}_lights'):
             nearby = lights_view.lights_in_view(lights, mapping.view_box(shown))
             st.caption(f'{len(nearby):,} listed streetlights shown around this area. Source: '
                        f'{lights_view.source_line(lights)}. Listing shows location only, not whether a light works.')
@@ -412,10 +412,12 @@ with tabs[0]:
     if active:
         render_map(d, filters, (active,), f'Mapped nighttime reported offenses, {names[active]}', period,
                    f'Map focus: selected district {names[active]} (may be outside the table). '
-                   'Clear the selection to return to the table districts', key='map_overview')
+                   'Clear the selection to return to the table districts', key='map_overview',
+                   lights=lights, lights_on=False)
     elif dates_ok:
         render_map(d, filters, adapters.scope_ids(T), 'Mapped nighttime reported offenses, overview districts',
-                   period, f'Map scope: the {len(T):,} districts in the table', key='map_overview')
+                   period, f'Map scope: the {len(T):,} districts in the table', key='map_overview',
+                   lights=lights, lights_on=False)
 
     with st.expander('Data-quality summary'):
         q = quality

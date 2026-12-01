@@ -212,3 +212,12 @@ def test_evidence_shows_spots_and_numbers_them_on_the_map():
     assert 'lat' not in table.columns and len(table) >= 1
     specs = [c.proto.spec for c in at.get('plotly_chart')]
     assert any('"markers+text"' in s and 'Listed streetlight' in s for s in specs)  # spots and lights together
+
+
+def test_overview_map_has_a_streetlight_switch_that_starts_off():
+    at = AppTest.from_file(APP, default_timeout=300).run()
+    assert at.toggle(key='map_overview_lights').value is False
+    assert not any('Listed streetlight' in c.proto.spec for c in at.get('plotly_chart'))
+    at.toggle(key='map_overview_lights').set_value(True).run()
+    assert not at.exception
+    assert any('Listed streetlight' in c.proto.spec for c in at.get('plotly_chart'))
