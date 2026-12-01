@@ -1,0 +1,23 @@
+{
+  "dataset_id": "twzm-wihy",
+  "source_filename": "STLIGHT_20261201.csv",
+  "source_bytes": 22460541,
+  "source_sha256": "8b410efee94b5c2d07accf9b640e36e76ffdb40a6e752674a5b533e430eb93ba",
+  "source_rows_updated_at": 1793905488,
+  "imported_at": "2026-12-01",
+  "radius_ft": 150,
+  "distance_method": "Local planar projection in US survey feet centred on 34.05, -118.25; scale error under 0.4% across the city",
+  "source_rows": 222137,
+  "kept": 222137,
+  "dropped_bad_geometry": 0,
+  "dropped_outside_box": 0,
+  "status_counts": {
+    "AsBuilt": 210504,
+    "Energized": 9665,
+    "Not BSL Maintained": 1967,
+    "(blank)": 1
+  },
+  "offenses_measured": 489273,
+  "offenses_with_no_light_within_radius": 49131,
+  "nibrs_source_sha256": "97a8dbadafe60eee4b4d86e99769df3aaa23307d45539283879414f8760b39e5"
+}

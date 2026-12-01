@@ -82,6 +82,38 @@ original format first, so the 2026-10-04 file cleans exactly as before.
 Run it locally with `python -m src.refresh` (downloads about 180 MB), or with
 `--csv <path>` to test a file you already have.
 
+## Streetlight data
+
+Implements the BUILD_SPEC section 5 extension.
+
+- **Source:** City of Los Angeles STLIGHT, `data.lacity.org` dataset `twzm-wihy`,
+  Bureau of Street Lighting, CC0. Imported 2026-12-01 (portal update 2026-11-12):
+  222,137 lights, all kept. Every `SLID` is unique, every `POINT (lon lat)` parses,
+  and none fall outside the coordinate box. Statuses: AsBuilt 210,504, Energized
+  9,665, Not BSL Maintained 1,967, blank 1. All are included; the file has no
+  outage or brightness field.
+- **Build:** `python -m src.streetlights --download` (or `--csv <file>`) writes
+  `data/processed/streetlights.parquet`, `data/processed/offense_streetlight.parquet`
+  and `reports/streetlights/quality.json`. The raw CSV stays in `data/raw/`
+  (ignored by Git). The monthly refresh runs `--offenses-only` so distances follow
+  each new NIBRS month; a newer streetlight file is only flagged in its summary.
+- **Measures:** for each offense with valid coordinates, the nearest-light distance
+  and the count of lights within 150 ft (inclusive), from a `scipy` KD-tree.
+  District Evidence and Compare Districts summarize the selected mapped nighttime
+  offenses: share with no listed light within 150 ft and median distance. The
+  District Evidence map can show the lights as a grey layer.
+- **Distance method:** BUILD_SPEC names EPSG:2229. To avoid a GIS dependency we use
+  a local planar projection in US survey feet centred on 34.05, -118.25. Its scale
+  error across the city is under 0.4% (under 1 ft at 150 ft).
+  `tests/test_streetlights.py` checks it against great-circle distance at four
+  points across the city, and checks the committed results against a brute-force
+  great-circle search over all lights (agreement within 0.2 ft).
+- **Isolation:** if the streetlight files are missing or invalid, the app shows an
+  "unavailable" note and everything else works. A test confirms the ranked table
+  is identical with and without streetlight data.
+- **Limits:** offense points are LAPD hundred-block locations, so distances describe
+  the recorded block, not the exact spot.
+
 ## Canonical definitions
 
 - One record represents one NIBRS offense. Count distinct nonmissing
@@ -124,10 +156,10 @@ Run it locally with `python -m src.refresh` (downloads about 180 MB), or with
   categorical filtering. Zero-offense months remain eligible. Partial start/end
   months are excluded. Return period labels; no complete months means zero and
   no period. The default recent period is June 1–August 31, 2026.
-- Streetlight proximity, when an approved file is supplied, means nearest mapped
-  light distance and number of mapped lights within **150 feet**, projected to
-  **EPSG:2229 (US feet)**. No approved GIS input exists here; proximity is
-  unavailable and is not implemented or included in scoring.
+- Streetlight proximity means, for each offense with valid coordinates, the
+  distance to the nearest listed light and the number of distinct listed lights
+  within **150 feet** (inclusive). It is context only and is not included in
+  scoring. See "Streetlight data" below.
 
 ## Reusable backend
 
@@ -170,9 +202,9 @@ date anomalies, approximate locations, missing data, and midnight source convent
 limit interpretation. The newest month may be incomplete; complete calendar months
 can still have reporting delays. The coordinate box does not establish jurisdiction.
 Multiple area labels in a district are shown together rather than silently choosing
-one. No verified district population denominator or approved streetlight asset file
-is available. Spatial calculations and tests await that file. No causal effect,
-danger prediction or enforcement recommendation is inferred.
+one. No verified district population denominator is available. Streetlights are
+listed assets only (no outage or brightness data). No causal effect, danger
+prediction or enforcement recommendation is inferred.
 
 ## Historical notebook workflow (preserved)
 

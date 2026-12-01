@@ -14,7 +14,9 @@ import streamlit as st
 
 from src.analysis import Filters, eligible_months, selected_interval
 from src.dashboard import adapters, charts, export, filtering, mapping, settings, style
-from src.dashboard.loading import launch_signature, load_bundle
+from src.dashboard import streetlights as lights_view
+from src.dashboard.loading import file_signature, launch_signature, load_bundle
+from src.streetlights import LIGHTS, PROXIMITY, QUALITY as LIGHTS_QUALITY, RADIUS_FT
 from src.dashboard.validation import DataError
 
 log = logging.getLogger('dashboard')
@@ -42,6 +44,19 @@ def cached_options(signature):
     bundle = cached_bundle(signature)
     return {col: filtering.source_options(bundle.frame, col, bundle.meta['full_max_date'])
             for _, col, _ in NON_DISTRICT}
+
+
+@st.cache_resource(show_spinner=False, max_entries=2)
+def cached_lights(signature):
+    """Streetlight points and offense proximity, or None (optional context; never blocks the app)."""
+    return lights_view.load()
+
+
+def lights_signature():
+    try:
+        return tuple(file_signature(p) for p in (LIGHTS, PROXIMITY, LIGHTS_QUALITY))
+    except (DataError, OSError):
+        return None
 
 
 @st.cache_data(show_spinner=False, max_entries=2)
@@ -149,8 +164,11 @@ def display_frame(frame, columns):
     return out
 
 
-def render_map(d, filters, ids, title, period, scope_label, key):
-    """Map is isolated: any failure leaves metrics/tables/export usable."""
+def render_map(d, filters, ids, title, period, scope_label, key, lights=None):
+    """Map is isolated: any failure leaves metrics/tables/export usable.
+
+    With ``lights`` loaded, a toggle adds listed streetlights around the map's opening area.
+    """
     try:
         memo_key = (signature, astuple(filters), tuple(ids))
         cells = session_memo('cells', memo_key, lambda: mapping.generalize(adapters.mapped_records(d, filters, ids)))
@@ -162,7 +180,12 @@ def render_map(d, filters, ids, title, period, scope_label, key):
         shown, reduced = mapping.render_cells(cells)
         if reduced:
             st.caption(f'Rendering reduced to the {len(shown):,} busiest of {len(cells):,} cells; counts are unaffected.')
-        fig = mapping.map_figure(shown, title, period)
+        nearby = None
+        if lights is not None and st.toggle('Show listed streetlights (grey dots)', key=f'{key}_lights'):
+            nearby = lights_view.lights_in_view(lights, mapping.view_box(shown))
+            st.caption(f'{len(nearby):,} listed streetlights shown around this area. Source: '
+                       f'{lights_view.source_line(lights)}. Listing shows location only, not whether a light works.')
+        fig = mapping.map_figure(shown, title, period, lights=nearby)
         st.plotly_chart(fig, config={'displaylogo': False}, key=key)
         outside = mapping.view(shown)['outside']
         st.caption(f'{int(cells["offenses"].sum()):,} mapped nighttime reported offenses in {len(cells):,} cells.'
@@ -193,6 +216,7 @@ except Exception:  # noqa: BLE001
     st.stop()
 
 d, meta, quality = bundle.frame, bundle.meta, bundle.quality
+lights = cached_lights(lights_signature())
 bounds = filtering.date_bounds(meta['full_max_date'])
 st.session_state['_bounds'] = bounds
 init_state(bounds)
@@ -436,9 +460,26 @@ with tabs[1]:
                 st.dataframe(ev[name][[col, 'nighttime_offenses', 'share']].rename(
                     columns={'nighttime_offenses': 'Nighttime reported offenses', 'share': 'Share of district'}),
                     hide_index=True, column_config={'Share of district': st.column_config.NumberColumn(format='percent')})
+        st.markdown(f'**Streetlights near these offenses** (within {RADIUS_FT} ft of the recorded location)')
+        if lights is None:
+            st.info('Streetlight data is unavailable right now. Every other figure on this page is unaffected.')
+        else:
+            near = session_memo('lights', (signature, astuple(filters), active), lambda: lights_view.offense_summary(
+                adapters.mapped_records(d, filters, (active,)), lights))
+            if near is None:
+                st.info('No mapped nighttime offenses in this selection, so there is nothing to measure.')
+            else:
+                c = st.columns(3)
+                c[0].metric(f'No listed light within {RADIUS_FT} ft', charts.percent(near['no_light_share']),
+                            help=f"{near['no_light']:,} of {near['offenses']:,} mapped nighttime offenses")
+                c[1].metric('Median distance to nearest light', f"{near['median_ft']:,.0f} ft")
+                c[2].metric('Offenses measured', fmt_int(near['offenses']))
+                st.caption('Locations are LAPD hundred-block points, so these are lights near the recorded block, not '
+                           'at the exact spot. Lights are listed assets: the data does not say whether they work or how '
+                           'bright they are. Not part of the priority score.')
         st.markdown('**Approximate mapped locations for this district**')
         render_map(d, filters, (active,), f'Mapped nighttime reported offenses, {names[active]}', period,
-                   f'Map scope: district {names[active]}', key='map_evidence')
+                   f'Map scope: district {names[active]}', key='map_evidence', lights=lights)
 
 # ------------------------------------------------------------------ comparison
 with tabs[2]:
@@ -459,6 +500,17 @@ with tabs[2]:
                                   lambda: adapters.comparison(d, filters, chosen, E))
             table = result['districts']
             st.dataframe(display_frame(table, settings.DISPLAY_COLUMNS), hide_index=True, column_config=table_config())
+            if lights is not None:
+                near = session_memo('compare_lights', (signature, astuple(filters), tuple(chosen)),
+                                    lambda: lights_view.summary_columns(d, filters, chosen, lights,
+                                                                        adapters.mapped_records))
+                near['RPT Dist No'] = near['RPT Dist No'].map(lambda v: names.get(v, v))
+                st.markdown(f'**Streetlights near each district\'s offenses** (within {RADIUS_FT} ft; '
+                            'not part of the score)')
+                st.dataframe(near.rename(columns={'RPT Dist No': 'Reporting district'}), hide_index=True,
+                             column_config={
+                                 f'No light within {RADIUS_FT} ft': st.column_config.NumberColumn(format='percent'),
+                                 'Median feet to nearest light': st.column_config.NumberColumn(format='%.0f ft')})
             fig = charts.comparison_panels(table, period, names)
             show_chart(fig, 'No comparison data.', 'chart_compare_panels')
             fig = charts.monthly_line(result['monthly'], 'Monthly nighttime reported offenses, selected districts', period,
@@ -545,9 +597,23 @@ with tabs[3]:
     with st.expander('Schema and derived-field checks run at load'):
         st.caption('Every column and type matched reports/phase2/data_dictionary.csv; rows violating each invariant:')
         st.table(pd.DataFrame(list(meta['invariant_checks'].items()), columns=['Check', 'Violating rows']).set_index('Check'))
-    with st.expander('Future extension (not part of this MVP)'):
-        st.markdown('With a separately approved streetlight GIS file, a future version could validate asset IDs '
-                    '(SLID/STLID), geometry and CRS, project to EPSG:2229 and describe nearest-light distance and lights '
-                    'within 150 feet. Those descriptive measures would never enter the priority score. Nothing of this is '
-                    'implemented or displayed here.')
+    with st.expander('Streetlight data and method'):
+        if lights is None:
+            st.markdown('Streetlight files could not be loaded, so no streetlight figures are shown. Every other '
+                        'result is unaffected.')
+        else:
+            lq = lights.quality
+            st.markdown(
+                f'- **Source:** {lights_view.source_line(lights)}, Bureau of Street Lighting, public domain (CC0).\n'
+                f"- **Checks:** every SLID is unique and every point parses; {lq['dropped_bad_geometry']:,} bad "
+                f"geometries and {lq['dropped_outside_box']:,} points outside the coordinate box were dropped.\n"
+                '- **Statuses included:** ' + ', '.join(f'{k} {v:,}' for k, v in lq['status_counts'].items()) +
+                '. All are included; the data has no outage or brightness field.\n'
+                f'- **Measures:** for each offense with valid coordinates, the distance to the nearest listed light and '
+                f'the number of lights within {RADIUS_FT} ft (inclusive). District figures summarize the selected '
+                'mapped nighttime offenses.\n'
+                f"- **Distance method:** {lq['distance_method']}. An independent great-circle check agreed within "
+                '0.2 ft (tests/test_streetlights.py).\n'
+                '- **Limits:** offense points are hundred-block locations, so distances describe the recorded block. '
+                'These measures never enter the priority score or ranks.')
     st.caption(settings.WARNING_TEXT)

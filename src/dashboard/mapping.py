@@ -60,6 +60,13 @@ def _core_range(values, weights, share):
     return float(ordered[cumulative >= tail].iloc[0]), float(ordered[cumulative >= 1 - tail].iloc[0])
 
 
+def view_box(cells, share=VIEW_SHARE):
+    """(lat_low, lat_high, lon_low, lon_high) of the map's opening area, or None for no cells."""
+    if cells is None or cells.empty:
+        return None
+    return (*_core_range(cells['lat'], cells['offenses'], share), *_core_range(cells['lon'], cells['offenses'], share))
+
+
 def view(cells, share=VIEW_SHARE):
     """Opening center/zoom for the middle of the offenses, so a few stray points can't zoom the map out.
 
@@ -74,10 +81,21 @@ def view(cells, share=VIEW_SHARE):
                 outside=int(cells.loc[~inside, 'offenses'].sum()))
 
 
-def map_figure(cells, title, period):
-    """Plotly map of generalized cells; returns None for an empty layer."""
+def map_figure(cells, title, period, lights=None):
+    """Plotly map of generalized cells; returns None for an empty layer.
+
+    ``lights`` (optional) adds listed streetlights as a small grey layer drawn beneath the offenses.
+    """
     if cells.empty:
         return None
+    fig = go.Figure()
+    if lights is not None and not lights.empty:
+        fig.add_trace(go.Scattermap(
+            lat=lights['lat'], lon=lights['lon'], mode='markers', name='Listed streetlight',
+            customdata=list(zip(lights['SLID'], lights['STATUS'].fillna('blank'), lights['LAMPA'].fillna('not listed'))),
+            hovertemplate='<b>Listed streetlight</b> %{customdata[0]}<br>Status: %{customdata[1]}<br>'
+                          'Lamp: %{customdata[2]}<extra></extra>',
+            marker=dict(size=4, color='#6b6b6b', opacity=0.55), showlegend=False))
     hover = ('<b>%{customdata[0]:,} nighttime reported offenses</b> (approximate cell)<br>'
              'Reporting district(s): %{customdata[1]}<br>'
              'Months with records: %{customdata[2]} to %{customdata[3]}<br>'
@@ -86,8 +104,9 @@ def map_figure(cells, title, period):
                       pd.to_datetime(cells['first_month']).dt.strftime('%b %Y'),
                       pd.to_datetime(cells['last_month']).dt.strftime('%b %Y')))
     size = 5 + 13 * (cells['offenses'] / cells['offenses'].max()) ** 0.5
-    fig = go.Figure(go.Scattermap(
+    fig.add_trace(go.Scattermap(
         lat=cells['lat'], lon=cells['lon'], mode='markers', customdata=custom, hovertemplate=hover,
+        showlegend=False,
         marker=dict(size=size, color=cells['offenses'], colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)],
                     opacity=0.75, colorbar=dict(title=dict(text='Offenses', font=dict(size=11)), thickness=14, x=0.915, xanchor='left'))))
     opening = view(cells)

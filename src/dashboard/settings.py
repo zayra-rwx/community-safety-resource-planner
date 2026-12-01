@@ -14,9 +14,9 @@ PURPOSE = ('Compare recurring nighttime reported-offense patterns across LAPD re
 WARNING_TEXT = ('Reported-offense patterns and mapped streetlights identify places for further '
                 'assessment. They do not establish that lighting conditions caused offenses or that '
                 'additional lighting will reduce them.')
-STREETLIGHT_TEXT = ('Streetlight asset data was unavailable for this MVP. Rankings use reported-offense '
-                    'frequency and persistence; the map shows approximate offense locations, not '
-                    'measured lighting conditions.')
+STREETLIGHT_TEXT = ('Rankings use reported-offense frequency and persistence only. Streetlight locations from the '
+                    "City of LA's STLIGHT dataset appear as context in District Evidence and Compare Districts; they "
+                    'show where lights are listed, not whether they work or how bright they are.')
 NIGHT_DEFINITION = ('Nighttime = recorded occurrence time 18:00 through 05:59 (valid HHMM only). '
                     'Recorded midnight (0000) is included and flagged separately.')
 
@@ -124,8 +124,9 @@ LIMITATIONS = [
     'location; they are ranked as recorded (team audit AUDIT-ZAYRA-02, open).',
     'Recorded midnight (0000) may reflect a source convention for unknown times; it is kept as recorded '
     'and flagged, not inferred.',
-    'Streetlight asset data is unavailable: no lighting condition, streetlight location or proximity is '
-    'shown or used.',
+    'Streetlights are listed assets from the city STLIGHT file: no outage, brightness or condition data exists, '
+    'and distances are from hundred-block offense locations. Streetlight measures are context only and never '
+    'enter the priority score.',
     'No verified reporting-district population denominator exists, so no population-adjusted rates are shown.',
     'Rankings support assessment prioritization only. They are not predictions, danger labels or '
     'enforcement recommendations.',

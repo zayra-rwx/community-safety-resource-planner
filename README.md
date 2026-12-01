@@ -34,9 +34,11 @@ reduce them.
 
 ## Current limitations
 
-- **No streetlight data.** No approved asset file was available, so rankings use
-  reported-offense frequency and persistence only, and the map shows approximate
-  offense locations, not lighting conditions.
+- **Streetlights are context, not condition.** Streetlight locations come from the
+  City of LA [STLIGHT dataset](https://data.lacity.org/d/twzm-wihy) (222,137 listed
+  lights). It has no outage, brightness or working/not-working field. Distances are
+  measured from LAPD hundred-block points, and streetlight measures never enter
+  the priority score; rankings use reported-offense frequency and persistence only.
 - Reported offenses are not all actual offenses, and recent months can still receive
   late reports. The newest month is partial.
 - No verified district population exists, so no population-adjusted rates are shown.
@@ -69,9 +71,11 @@ and `reports/phase2/data_dictionary.csv`. The raw CSV is not needed to run it.
 
 - **Priority Overview:** ranked districts, totals, an approximate offense map, and
   the worklist CSV and metadata downloads.
-- **District Evidence:** one district's monthly counts, persistence, and offense and
-  premise composition.
-- **Compare Districts:** 2 to 5 districts on the same evidence, with original ranks.
+- **District Evidence:** one district's monthly counts, persistence, offense and
+  premise composition, how many offenses have no listed streetlight within 150 ft,
+  and a map toggle that shows nearby streetlights.
+- **Compare Districts:** 2 to 5 districts on the same evidence, with original ranks
+  and the same streetlight figures.
 - **Methods and Data Quality:** limitations, how zeros are handled, definitions,
   the full-source audit and data provenance.
 

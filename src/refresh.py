@@ -22,6 +22,7 @@ import pandas as pd
 from .analysis import Filters, count_nighttime_offenses, load_processed
 from .clean_data import describe_source
 from .config import MANIFEST, PROCESSED, REPORTS, ROOT, SOURCE_COLUMNS, START_DATE
+from .streetlights import PROXIMITY, QUALITY as LIGHTS_QUALITY
 
 PORTAL = 'https://data.lacity.org/api/views/{}'
 USER_AGENT = 'community-safety-resource-planner-refresh'
@@ -38,7 +39,7 @@ MIN_MAPPED_PERCENT = 99.0      # mapped coverage of qualifying nighttime offense
 MAX_OVERLAP_CHANGE = 0.03      # nighttime count over last month's window within +/-3%
 
 # Every file the cleaning and validation steps write, plus the README and summary.
-TOUCHED = [MANIFEST, PROCESSED, README, SUMMARY] + [REPORTS / name for name in (
+TOUCHED = [MANIFEST, PROCESSED, PROXIMITY, LIGHTS_QUALITY, README, SUMMARY] + [REPORTS / name for name in (
     'data_quality.json', 'data_dictionary.csv', 'backend_validation.json', 'district_ranking.csv',
     'example_comparison_monthly.csv', 'offense_summary.csv', 'premise_summary.csv')]
 
@@ -169,7 +170,7 @@ def github_output(**values):
 
 def run(module):
     """Run a step in a fresh interpreter so it reads the updated manifest."""
-    result = subprocess.run([sys.executable, '-m', module], cwd=ROOT, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, '-m', *module.split()], cwd=ROOT, capture_output=True, text=True)
     if result.returncode:
         raise RefreshError(f'{module} failed:\n{result.stdout[-2000:]}\n{result.stderr[-4000:]}')
 
@@ -195,6 +196,7 @@ def apply(csv_path, info, manifest, source_updated):
         MANIFEST.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
         run('src.clean_data')
         run('src.validate_phase2')
+        run('src.streetlights --offenses-only')
         run(DASHBOARD_CHECK)
         quality =json.loads((REPORTS / 'data_quality.json').read_text(encoding='utf-8'))
         validation = json.loads((REPORTS / 'backend_validation.json').read_text(encoding='utf-8'))
