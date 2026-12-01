@@ -91,7 +91,8 @@ LEGEND_UNKNOWN = 'Streetlights: power unknown'
 LEGEND_SPOTS = 'Spots to check'
 
 
-def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True, lights_visible=True, ui_key=None):
+def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True, lights_visible=True, ui_key=None,
+               height=480):
     """Plotly map of generalized cells; returns None for an empty layer.
 
     Every layer has a legend entry, and the legend is the layer control: click to hide or show,
@@ -149,7 +150,7 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
         title=dict(text=title, x=0, font=dict(size=15)),
         map=dict(style='carto-positron', zoom=opening['zoom'], center=dict(lat=opening['lat'], lon=opening['lon']),
                  domain=dict(x=[0, 0.9], y=[0, 1])),
-        margin=dict(l=0, r=0, t=40, b=0), height=480, uirevision=ui_key,
+        margin=dict(l=0, r=0, t=40 if title else 4, b=0), height=height, uirevision=ui_key,
         legend=dict(orientation='v', x=0.01, y=0.99, xanchor='left', yanchor='top', bgcolor='rgba(255,255,255,0.92)',
                     bordercolor='#d6d9de', borderwidth=1, font=dict(size=14), itemclick='toggle', itemsizing='constant',
                     itemdoubleclick='toggleothers', title=dict(text='Layers (click to show or hide)', font=dict(size=13))),

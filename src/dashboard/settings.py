@@ -30,8 +30,8 @@ DISPLAY_COLUMNS = ['Rank', 'RPT Dist No', 'AREA NAME', 'Priority score', 'Nightt
                    'Average monthly nighttime offenses', 'Recent nighttime offenses',
                    'Valid mapped nighttime offenses']
 # Shown by default (hallmark-streamlit audit A3); "Show all columns" switches to DISPLAY_COLUMNS.
-COMPACT_COLUMNS = ['Rank', 'RPT Dist No', 'Priority score', 'Nighttime reported offenses',
-                   'Persistence rate', 'Recent nighttime offenses']
+# Months active (out of the eligible months) reads more plainly than a persistence percentage.
+COMPACT_COLUMNS = ['Rank', 'RPT Dist No', 'Priority score', 'Nighttime reported offenses', 'Active months']
 RANKED_COLUMNS = DISPLAY_COLUMNS + ['Frequency percentile', 'Persistence percentile',
                                     'Recent period start', 'Recent period end']
 COLUMN_LABELS = {'RPT Dist No': 'Reporting district', 'AREA NAME': 'Area'}

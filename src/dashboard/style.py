@@ -45,6 +45,8 @@ h1, h2, h3, h4, h5, h6, [data-testid="stMetricValue"] {{
 h1 {{ font-weight: 800 !important; }}
 h2, h3 {{ font-weight: 700 !important; }}
 h4, h5 {{ font-weight: 700 !important; }}
+/* Side-by-side panels (table beside map): a step smaller so headings stay on one line */
+[data-testid="stColumn"] h3 {{ font-size: 1.3rem !important; }}
 [data-testid="stCaptionContainer"] {{ color: var(--ink-2); font-weight: 500; opacity: 1 !important; }}
 .block-container {{ padding-top: 3.6rem; max-width: 1500px; }}
 
@@ -55,21 +57,24 @@ h4, h5 {{ font-weight: 700 !important; }}
   *, *::before, *::after {{ animation: none !important; transition: none !important; }} }}
 
 /* Header */
-.hero {{ position: relative; overflow: hidden; border-radius: 20px; padding: 22px 30px 20px;
+.hero {{ position: relative; overflow: hidden; border-radius: 16px; padding: 14px 24px 13px;
   background: radial-gradient(circle at 88% 18%, rgba(245,185,66,0.38), transparent 32%),
               linear-gradient(135deg, #0a2a55 0%, {NAVY} 45%, #184f95 100%);
-  color: #fff; box-shadow: 0 12px 34px rgba(13,54,107,0.25); margin-bottom: 14px; }}
+  color: #fff; box-shadow: 0 8px 22px rgba(13,54,107,0.2); margin-bottom: 10px; }}
 .hero [data-testid="stHeaderActionElements"], .hero h1 a {{ display: none !important; }}
 .hero .eyebrow {{ font: 700 .74rem/1 {FONT_STACK}; letter-spacing: .16em; text-transform: uppercase;
-  color: #f8d68a; margin-bottom: 10px; }}
-.hero h1 {{ color: #fff !important; font-size: 2rem; line-height: 1.15; margin: 0 0 6px; padding: 0; }}
-.hero p {{ color: rgba(255,255,255,0.86); font-size: 1.04rem; font-weight: 500; max-width: 860px; margin: 0; }}
+  color: #f8d68a; margin-bottom: 6px; }}
+.hero h1 {{ color: #fff !important; font-size: 1.55rem; line-height: 1.15; margin: 0 0 4px; padding: 0; }}
+.hero p {{ color: rgba(255,255,255,0.86); font-size: .95rem; font-weight: 500; max-width: 980px; margin: 0; }}
 .callouts {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; }}
 @media (max-width: 900px) {{ .callouts {{ grid-template-columns: 1fr; }} }}
 .callout {{ display: flex; gap: 12px; align-items: flex-start; background: var(--card);
   border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 14px;
   padding: 14px 16px; box-shadow: var(--shadow); font-size: .93rem; line-height: 1.5; color: var(--ink); }}
 .callout b {{ display: block; font-family: {HEADING_STACK}; color: var(--c); margin-bottom: 2px; }}
+.notice-line {{ padding: 8px 14px; font-size: .86rem; line-height: 1.45; margin-bottom: 8px; align-items: center; }}
+.notice-line b {{ display: inline; margin: 0; }}
+.notice-line .icon {{ width: 20px; height: 20px; font-size: .75rem; }}
 .callout .icon {{ flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
   background: var(--c); color: #fff; font-weight: 800; font-size: .85rem; }}
 .chips {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }}
@@ -133,14 +138,11 @@ def hero(title, purpose, eyebrow):
 
 
 def callouts(warning, limitation):
-    """The required non-causal warning and streetlight limitation, each with an icon and label."""
+    """The required non-causal warning and the streetlight note, as one compact line under the header."""
     st.markdown(
-        '<div class="callouts">'
-        f'<div class="callout" style="--c:#b26b00"><span class="icon">!</span>'
-        f'<div><b>Not a causal finding</b>{escape(warning)}</div></div>'
-        f'<div class="callout" style="--c:{BLUE}"><span class="icon">i</span>'
-        f'<div><b>Rankings use reported offenses only</b>{escape(limitation)}</div></div>'
-        '</div>', unsafe_allow_html=True)
+        '<div class="callout notice-line" style="--c:#b26b00"><span class="icon">!</span>'
+        f'<div><b>Not a causal finding.</b> {escape(warning)} <b>Rankings use reported offenses only.</b> '
+        f'{escape(limitation)}</div></div>', unsafe_allow_html=True)
 
 
 def chips(items):
