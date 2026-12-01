@@ -9,6 +9,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from src import streetlights as sl
+from src.dashboard import mapping
 from src.dashboard import streetlights as lights_view
 
 APP = str(Path(__file__).resolve().parent.parent / 'app.py')
@@ -143,12 +144,27 @@ def overview_and_evidence(code=None):
     return at, table, code
 
 
-def test_streetlights_show_in_evidence_and_toggle_adds_a_map_layer():
-    at, _, _ = overview_and_evidence()
+def evidence_map(at):
+    # With a district selected the Overview map has the same title; District Evidence's map comes later.
+    return [c.proto.spec for c in at.get('plotly_chart') if '"scattermap"' in c.proto.spec][-1]
+
+
+def test_evidence_map_layer_switches_each_control_their_layer():
+    at, _, _ = overview_and_evidence('1494')  # has both powered and unknown-power lights nearby
     assert any(m.label.startswith('No listed light within') for m in at.metric)
-    at.toggle(key='map_evidence_lights').set_value(True).run()
+    for name in ('offenses', 'powered', 'unknown'):
+        assert at.toggle(key=f'map_evidence_{name}').value is True
+    spec = evidence_map(at)
+    assert mapping.LIGHT_POWERED in spec and mapping.LIGHT_UNKNOWN in spec and '"colorbar"' in spec
+
+    at.toggle(key='map_evidence_unknown').set_value(False).run()
+    spec = evidence_map(at)
+    assert mapping.LIGHT_POWERED in spec and mapping.LIGHT_UNKNOWN not in spec
+
+    at.toggle(key='map_evidence_offenses').set_value(False).run()
     assert not at.exception
-    assert any('Listed streetlight' in c.proto.spec for c in at.get('plotly_chart'))
+    spec = evidence_map(at)
+    assert '"colorbar"' not in spec and '"markers+text"' in spec  # offenses hidden, numbered spots stay
 
 
 def test_score_and_ranks_are_identical_without_streetlights(monkeypatch):
@@ -221,11 +237,12 @@ def test_evidence_shows_spots_and_numbers_them_on_the_map():
     assert any('"markers+text"' in s and 'Listed streetlight' in s for s in specs)  # spots and lights together
 
 
-def test_overview_map_has_a_streetlight_switch_that_starts_off():
+def test_overview_map_light_switches_start_off():
     at = AppTest.from_file(APP, default_timeout=300).run()
-    assert at.toggle(key='map_overview_lights').value is False
+    assert at.toggle(key='map_overview_offenses').value is True
+    assert at.toggle(key='map_overview_powered').value is False and at.toggle(key='map_overview_unknown').value is False
     assert not any('Listed streetlight' in c.proto.spec for c in at.get('plotly_chart'))
-    at.toggle(key='map_overview_lights').set_value(True).run()
+    at.toggle(key='map_overview_unknown').set_value(True).run()
     assert not at.exception
     assert any('Listed streetlight' in c.proto.spec for c in at.get('plotly_chart'))
 
