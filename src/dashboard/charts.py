@@ -8,13 +8,13 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from .style import chart_theme
+from .style import T, chart_theme
 
 SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4']  # fixed categorical order
 SYMBOLS = ['circle', 'square', 'diamond', 'triangle-up', 'x']
 DASHES = ['solid', 'dash', 'dot', 'dashdot', 'longdash']
-SINGLE = '#2a78d6'
-MUTED = '#898781'
+SINGLE = T['accent']  # the one series a chart argues from (theme accent)
+MUTED = T['paper-3']  # remainder and context bars
 
 
 def _layout(fig, title, period, y_title, height=380):
@@ -30,9 +30,9 @@ def _mark_partial(fig, months):
     for month in months:
         month = pd.Timestamp(month)
         fig.add_shape(type='rect', xref='x', yref='paper', x0=month - pd.Timedelta(days=14),
-                      x1=month + pd.Timedelta(days=14), y0=0, y1=1, fillcolor='#f0efec', line_width=0, layer='below')
+                      x1=month + pd.Timedelta(days=14), y0=0, y1=1, fillcolor=T['paper'], opacity=0.5, line_width=0, layer='below')
         fig.add_annotation(xref='x', yref='paper', x=month, y=1, yanchor='bottom', showarrow=False,
-                           text='Partial month', font=dict(size=11, color='#52514e'))
+                           text='Partial month', font=dict(size=11, color=T['muted']))
 
 
 def monthly_line(monthly, title, period, names=None, partial=()):
@@ -106,7 +106,7 @@ def comparison_panels(table, period, names=None):
                                  font=dict(size=15)),
                       height=140 + 45 * len(table), margin=dict(l=10, r=40, t=90, b=10), showlegend=False,
                       barcornerradius=4, bargap=0.3)
-    fig.update_annotations(font=dict(size=13, color='#52514e'))
+    fig.update_annotations(font=dict(size=13, color=T['muted']))
     return chart_theme(fig)
 
 
@@ -118,10 +118,10 @@ def score_bar(parts):
     for name, value, most, color in segments:
         fig.add_trace(go.Bar(x=[value], y=[''], orientation='h', name=name, marker_color=color,
                              text=[f'{name} {value:.1f} / {most:.0f}'], textposition='inside',
-                             insidetextanchor='middle', textfont=dict(color='#ffffff'),
+                             insidetextanchor='middle', textfont=dict(color=T['accent-ink'] if color == SINGLE else T['ink']),
                              hovertemplate=f'{name}: %{{x:.1f}} of {most:.0f} points<extra></extra>'))
     fig.add_trace(go.Bar(x=[max(100 - parts['volume'] - parts['persistence'], 0)], y=[''], orientation='h',
-                         name='Not earned', marker_color='#e1e0d9', hoverinfo='skip'))
+                         name='Not earned', marker_color=T['paper-3'], hoverinfo='skip'))
     fig.update_layout(barmode='stack', height=90, margin=dict(l=0, r=0, t=6, b=24), showlegend=False,
                       xaxis=dict(range=[0, 100], tickvals=[0, 25, 50, 60, 75, 100], ticksuffix='',
                                  showgrid=False),

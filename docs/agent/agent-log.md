@@ -21,3 +21,21 @@ Each row records what the team did with one of the skill's suggestions.
 | 7 | Hero eyebrow and glow, colour tokens, stamp (54, 67, 29, 48, 20) | **Deferred** | Styling only, not density. PORTS rules say polish only before the deadline, and changing the look would mean re-recording against a new design. | Remaining 17 FAIL in `hallmark-audit.md` |
 
 **Result:** after applying 2 to 6, all 82 tests pass (77 before plus 5 new), and the app loads with no errors.
+
+## Restyle run (2026-12-01)
+
+Run: `/hallmark-streamlit restyle app.py`, tone "clean and official, like a city tool". The team changed its
+PORTS rule "no full re-theme" to allow a restyle: config, stylesheet and chart theme only; layout, figures,
+widget keys and tests unchanged.
+
+| # | Suggestion | Decision | Why | Evidence |
+| --- | --- | --- | --- | --- |
+| 8 | Theme dealt: Almanac (1 of 3; Coral, Cobalt) | **Accepted, changed** | Almanac's printed-register look (ruled tables, square corners, mono figures) fits a city tool. We swapped its magenta accent for a civic navy, since magenta reads oddly for a city agency. | `src/dashboard/style.py` tokens `T`, `.streamlit/config.toml` |
+| 9 | Remove the eyebrow, glow and gradient header; no card shadows or hover lifts | **Accepted** | Floor gates 54, 29, 2b, 11. The program name now follows the purpose as a plain line. | Lint: 17 FAIL → **0 FAIL**, 1 REFLEX (gate 63, waived per row 1) |
+| 10 | Fresh-eyes review: cap prose line length, align stat tiles, buttons distinct from fields, spacing under heads, mono date inputs | **Accepted** | Visible in screenshots; all styling-only. | screenshots before/after in the PR |
+| 11 | Review: mono set on words ("midnight included") | **Changed** | Kept mono on the fact line but sized it to match the body; splitting words from figures would change app copy, which is outside a restyle. | `.chip b` |
+| 12 | Review: amber rule on "Not a causal finding" is a stray hue | **Rejected** | It is a deliberate `--caution` token marking the one required warning, not decoration. | `T['caution']` |
+| 13 | Review: navy border on the district selectbox differs from other selects | **Rejected** | It was the focus state from the screenshot click, not a style difference. | n/a |
+| 14 | Review: "1,164 eligible" vs "1,172 districts" counts disagree | **Rejected (not a bug)** | 1,172 is the ranking universe; 1,164 are eligible (active in at least one month). The caption tooltip explains it. | Overview caption help |
+
+**Result:** all 90 tests pass, no horizontal scroll at 390 or 1440 wide, and the app loads without errors.
