@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && if [ -x .venv/Scripts/python.exe ]; then P=.venv/Scripts/python.exe; elif [ -x .venv/bin/python ]; then P=.venv/bin/python; else P=python; fi; \"$P\" .claude/hooks/test_on_stop.py",
+            "timeout": 600,
+            "statusMessage": "Running tests on changed code..."
+          }
+        ]
+      }
+    ]
+  }
+}
