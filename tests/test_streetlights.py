@@ -152,3 +152,63 @@ def test_score_and_ranks_are_identical_without_streetlights(monkeypatch):
     st.cache_resource.clear()
     pd.testing.assert_frame_equal(with_lights, without)
     assert any('Streetlight data is unavailable' in i.value for i in at.info)
+
+
+# ------------------------------------------------------------------ spots to check
+def spot_rows(rows):
+    """rows: (id, lat, lon, month, location, premise, lights_within, nearest_ft)."""
+    mapped = pd.DataFrame([r[:6] for r in rows], columns=['UniqueNIBRNo', 'LAT', 'LON', 'offense_month', 'LOCATION',
+                                                         'Premise Desc'])
+    mapped['offense_month'] = pd.to_datetime(mapped['offense_month'])
+    prox = pd.DataFrame({'UniqueNIBRNo': [r[0] for r in rows], 'nearest_light_ft': [r[7] for r in rows],
+                         sl_within(): [r[6] for r in rows]}).set_index('UniqueNIBRNo')
+    return mapped, lights_view.Lights(pd.DataFrame(), prox, {})
+
+
+def test_spots_group_dark_offenses_by_map_cell_and_rank_them():
+    mapped, lights = spot_rows([
+        ('a', 34.0501, -118.2501, '2025-01-01', '100 W 1st St', 'Street', 0, 300.0),
+        ('b', 34.0502, -118.2502, '2025-02-01', '120 W 1st St', 'Street', 0, 200.0),
+        ('c', 34.0503, -118.2503, '2025-02-01', 'Main St & 1st St', 'Sidewalk', 0, 250.0),
+        ('d', 34.0601, -118.2601, '2025-03-01', '900 S Hope St', 'Parking Lot', 0, 400.0),
+        ('e', 34.0602, -118.2602, '2025-03-01', '910 S Hope St', 'Parking Lot', 0, 500.0),
+        ('f', 34.0501, -118.2501, '2025-04-01', '100 W 1st St', 'Street', 3, 40.0),   # lit: never counts
+        ('g', 34.0701, -118.2701, '2025-05-01', '5 Lone Ave', 'Street', 0, 600.0),    # only 1 in its cell
+    ])
+    spots = lights_view.assessment_spots(mapped, lights, decimals=3)
+    assert list(spots['Spot']) == [1, 2]
+    first = spots.iloc[0]
+    assert first['Near'] == 'W 1st St' and first['Offenses with no listed light'] == 3
+    assert first['Months with these offenses'] == 2 and first['Median feet to nearest light'] == 250.0
+    assert first['Most common premise'] == 'Street'
+    assert spots.iloc[1]['Near'] == 'S Hope St' and spots.iloc[1]['Offenses with no listed light'] == 2
+    assert not spots['Near'].str.contains(r'^\d').any()  # never a block number
+
+
+def test_no_dark_offenses_gives_an_empty_table_not_an_error():
+    mapped, lights = spot_rows([('a', 34.05, -118.25, '2025-01-01', '1 A St', 'Street', 2, 30.0)])
+    assert lights_view.assessment_spots(mapped, lights, decimals=3).empty
+    assert lights_view.assessment_spots(mapped, None, decimals=3) is None
+
+
+def test_lax_shows_up_labelled_as_an_airport_not_a_street():
+    # Real-data check found while building this: LAX terminals ("World Way") have no city-listed
+    # streetlights because the airport lights itself. The premise column must make that visible.
+    from src.analysis import load_processed, nighttime_offenses, Filters
+    lights = lights_view.load()
+    mapped = nighttime_offenses(load_processed(), Filters(districts=('1494',)), mapped_only=True)
+    spots = lights_view.assessment_spots(mapped, lights, decimals=3)
+    top = spots.iloc[0]
+    assert top['Near'] == 'World Way'
+    assert 'Airport' in top['Most common premise'] or 'Terminal' in top['Most common premise']
+
+
+def test_evidence_shows_spots_and_numbers_them_on_the_map():
+    at = AppTest.from_file(APP, default_timeout=300).run()
+    at.selectbox(key='evidence_select').select('1494').run()
+    assert not at.exception
+    assert any('Spots to check on site' in m.value for m in at.markdown)
+    table = next(df.value for df in at.dataframe if 'Near' in df.value.columns)
+    assert 'lat' not in table.columns and len(table) >= 1
+    specs = [c.proto.spec for c in at.get('plotly_chart')]
+    assert any('"markers+text"' in s and 'Listed streetlight' in s for s in specs)  # spots and lights together

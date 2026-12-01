@@ -12,6 +12,7 @@ from .style import FONT_STACK, HEADING_STACK, NAVY
 
 CELL_COLUMNS = ['lat', 'lon', 'offenses', 'districts', 'district_list', 'first_month', 'last_month']
 SEQUENTIAL = ['#cde2fb', '#86b6ef', '#3987e5', '#256abf', '#104281']
+SPOT_COLOR = '#c2410c'  # dark orange: distinct from the blue offense scale, white numbers stay readable
 
 
 def generalize(mapped, decimals=MAP_DECIMALS):
@@ -81,10 +82,11 @@ def view(cells, share=VIEW_SHARE):
                 outside=int(cells.loc[~inside, 'offenses'].sum()))
 
 
-def map_figure(cells, title, period, lights=None):
+def map_figure(cells, title, period, lights=None, spots=None):
     """Plotly map of generalized cells; returns None for an empty layer.
 
     ``lights`` (optional) adds listed streetlights as a small grey layer drawn beneath the offenses.
+    ``spots`` (optional) adds numbered orange markers for the spots-to-check table.
     """
     if cells.empty:
         return None
@@ -109,6 +111,15 @@ def map_figure(cells, title, period, lights=None):
         showlegend=False,
         marker=dict(size=size, color=cells['offenses'], colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)],
                     opacity=0.75, colorbar=dict(title=dict(text='Offenses', font=dict(size=11)), thickness=14, x=0.915, xanchor='left'))))
+    if spots is not None and not spots.empty:
+        # Numbered markers only; street names stay in the table, never in map hover (BUILD_SPEC section 10).
+        fig.add_trace(go.Scattermap(
+            lat=spots['lat'], lon=spots['lon'], mode='markers+text', text=[str(n) for n in spots['Spot']],
+            textfont=dict(color='#ffffff', size=12), textposition='middle center', showlegend=False,
+            customdata=list(zip(spots['Spot'], spots['Offenses with no listed light'])),
+            hovertemplate='<b>Spot %{customdata[0]} to check</b><br>%{customdata[1]:,} nighttime offenses with no '
+                          'listed streetlight within 150 ft<extra></extra>',
+            marker=dict(size=22, color=SPOT_COLOR, opacity=0.95)))
     opening = view(cells)
     fig.update_layout(
         title=dict(text=title, x=0, font=dict(size=15)),

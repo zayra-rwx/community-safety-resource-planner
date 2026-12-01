@@ -73,7 +73,11 @@ and `reports/phase2/data_dictionary.csv`. The raw CSV is not needed to run it.
   the worklist CSV and metadata downloads.
 - **District Evidence:** one district's monthly counts, persistence, offense and
   premise composition, how many offenses have no listed streetlight within 150 ft,
-  and a map toggle that shows nearby streetlights.
+  a map of offenses with nearby streetlights, and **spots to check on site**: the
+  ~100 m areas with the most nighttime offenses and no listed streetlight within
+  150 ft, numbered on the map. Spots show their most common premise, because
+  airports, ports, freeways and private lots have their own lighting that the city
+  list does not include (LAX tops district 1494 for this reason).
 - **Compare Districts:** 2 to 5 districts on the same evidence, with original ranks
   and the same streetlight figures.
 - **Methods and Data Quality:** limitations, how zeros are handled, definitions,

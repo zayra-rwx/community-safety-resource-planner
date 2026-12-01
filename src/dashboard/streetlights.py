@@ -80,6 +80,56 @@ def lights_in_view(lights, view_box):
     return inside
 
 
+SPOT_COLUMNS = ['Spot', 'Near', 'Offenses with no listed light', 'Months with these offenses',
+                'Median feet to nearest light', 'Most common premise', 'lat', 'lon']
+
+
+def _street(location):
+    """Street or intersection without the block number (never a full address)."""
+    return (location.astype('string').str.replace(r'^\d+(\s+\d+/\d+)?\s+', '', regex=True).str.strip()
+            .replace('', pd.NA))
+
+
+def _mode(series):
+    counts = series.dropna().value_counts()
+    if counts.empty:
+        return 'Not recorded'
+    return sorted(counts.index[counts.eq(counts.max())])[0]
+
+
+def assessment_spots(mapped, lights, decimals, top=5, minimum=2):
+    """Map cells in a district where several nighttime offenses had no listed light within the radius.
+
+    Uses the same rounded cells as the map (``decimals``). A cell qualifies with at least ``minimum``
+    such offenses; cells are ordered by that count, then by distinct months, then position. Labels
+    use the street or intersection only, never a block number, ID or exact coordinate. Descriptive:
+    a place to check on site, not a finding that lighting is missing or that it caused offenses.
+    """
+    if lights is None or mapped is None or mapped.empty:
+        return None
+    joined = mapped.join(lights.proximity, on='UniqueNIBRNo', how='inner')
+    dark = joined.loc[joined[WITHIN].eq(0)]
+    if dark.empty:
+        return pd.DataFrame(columns=SPOT_COLUMNS)
+    work = pd.DataFrame({
+        'lat': dark['LAT'].astype(float).round(decimals), 'lon': dark['LON'].astype(float).round(decimals),
+        'id': dark['UniqueNIBRNo'], 'month': dark['offense_month'], 'nearest': dark['nearest_light_ft'],
+        'street': _street(dark['LOCATION']), 'premise': dark['Premise Desc']})
+    grouped = work.groupby(['lat', 'lon'], sort=True)
+    spots = grouped.agg(**{'Offenses with no listed light': ('id', 'nunique'),
+                           'Months with these offenses': ('month', 'nunique'),
+                           'Median feet to nearest light': ('nearest', 'median')})
+    spots['Near'] = grouped['street'].agg(_mode)
+    spots['Most common premise'] = grouped['premise'].agg(_mode)
+    spots = (spots.reset_index()
+             .loc[lambda s: s['Offenses with no listed light'].ge(minimum)]
+             .sort_values(['Offenses with no listed light', 'Months with these offenses', 'lat', 'lon'],
+                          ascending=[False, False, True, True])
+             .head(top).reset_index(drop=True))
+    spots['Spot'] = range(1, len(spots) + 1)
+    return spots[SPOT_COLUMNS]
+
+
 def source_line(lights):
     q = lights.quality
     updated = pd.Timestamp(q['source_rows_updated_at'], unit='s') if q.get('source_rows_updated_at') else None

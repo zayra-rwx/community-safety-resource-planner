@@ -165,7 +165,7 @@ def display_frame(frame, columns):
     return out
 
 
-def render_map(d, filters, ids, title, period, scope_label, key, lights=None):
+def render_map(d, filters, ids, title, period, scope_label, key, lights=None, spots=None):
     """Map is isolated: any failure leaves metrics/tables/export usable.
 
     With ``lights`` loaded, a toggle adds listed streetlights around the map's opening area.
@@ -182,11 +182,11 @@ def render_map(d, filters, ids, title, period, scope_label, key, lights=None):
         if reduced:
             st.caption(f'Rendering reduced to the {len(shown):,} busiest of {len(cells):,} cells; counts are unaffected.')
         nearby = None
-        if lights is not None and st.toggle('Show listed streetlights (grey dots)', key=f'{key}_lights'):
+        if lights is not None and st.toggle('Show listed streetlights (grey dots)', value=True, key=f'{key}_lights'):
             nearby = lights_view.lights_in_view(lights, mapping.view_box(shown))
             st.caption(f'{len(nearby):,} listed streetlights shown around this area. Source: '
                        f'{lights_view.source_line(lights)}. Listing shows location only, not whether a light works.')
-        fig = mapping.map_figure(shown, title, period, lights=nearby)
+        fig = mapping.map_figure(shown, title, period, lights=nearby, spots=spots)
         st.plotly_chart(fig, config={'displaylogo': False}, key=key)
         outside = mapping.view(shown)['outside']
         st.caption(f'{int(cells["offenses"].sum()):,} mapped nighttime reported offenses in {len(cells):,} cells.'
@@ -490,10 +490,32 @@ with tabs[1]:
                 st.caption('Locations are LAPD hundred-block points, so these are lights near the recorded block, not '
                            'at the exact spot. Lights are listed assets: the data does not say whether they work or how '
                            'bright they are. Not part of the priority score.')
+        spots = None
+        if lights is not None:
+            st.markdown('**Spots to check on site**')
+            spots = session_memo('spots', (signature, astuple(filters), active), lambda: lights_view.assessment_spots(
+                adapters.mapped_records(d, filters, (active,)), lights, settings.MAP_DECIMALS))
+            if spots is None or spots.empty:
+                st.info(f'No place in this district has two or more nighttime offenses without a listed streetlight '
+                        f'within {RADIUS_FT} ft in this selection.')
+            else:
+                st.dataframe(spots.drop(columns=['lat', 'lon']), hide_index=True, column_config={
+                    'Spot': st.column_config.NumberColumn(width=50),
+                    'Near': st.column_config.TextColumn(help='Most common street or intersection recorded there '
+                                                              '(block numbers removed)'),
+                    'Offenses with no listed light': st.column_config.NumberColumn(
+                        format='localized', help=f'Nighttime offenses in this ~100 m area with no listed streetlight '
+                                                 f'within {RADIUS_FT} ft'),
+                    'Months with these offenses': st.column_config.NumberColumn(format='localized'),
+                    'Median feet to nearest light': st.column_config.NumberColumn(format='%.0f ft')})
+                st.caption('Places where several nighttime offenses had no listed streetlight nearby, numbered on the '
+                           'map below. A place to look on site, not proof that lighting is missing or that it caused '
+                           'offenses. The city list covers Bureau of Street Lighting poles only, so airports, ports, '
+                           'freeways and private lots can be lit but unlisted: check the premise column.')
         st.markdown('**Approximate mapped locations for this district**')
         render_map(d, filters, (active,), f'Mapped nighttime reported offenses, {names[active]}', period,
                    f'Map scope: district {names[active]}; mapped coverage {charts.percent(ev["coverage"])}',
-                   key='map_evidence', lights=lights)
+                   key='map_evidence', lights=lights, spots=spots)
 
 # ------------------------------------------------------------------ comparison
 with tabs[2]:
@@ -629,5 +651,10 @@ with tabs[3]:
                 f"- **Distance method:** {lq['distance_method']}. An independent great-circle check agreed within "
                 '0.2 ft (tests/test_streetlights.py).\n'
                 '- **Limits:** offense points are hundred-block locations, so distances describe the recorded block. '
-                'These measures never enter the priority score or ranks.')
+                'These measures never enter the priority score or ranks.\n'
+                f'- **Spots to check:** in District Evidence, the map cells (about 100 m) with at least two selected '
+                f'nighttime offenses that had no listed light within {RADIUS_FT} ft, up to five, ordered by that count '
+                'and then by months. Labels are the most common street or intersection without block numbers. The '
+                'city list covers Bureau of Street Lighting poles only, so airports, ports, freeways and private lots '
+                'can be lit but unlisted (for example LAX in district 1494).')
     st.caption(settings.WARNING_TEXT)
