@@ -165,90 +165,61 @@ def display_frame(frame, columns):
     return out
 
 
-MAP_LAYER_KEYS = [f'{m}_{layer}' for m in ('map_overview', 'map_evidence') for layer in ('offenses', 'powered', 'unknown')]
-
-
-def render_map(d, filters, ids, title, period, scope_label, key, lights=None, spots=None, lights_on=True, height=480):
+def render_map(d, filters, ids, title, period, scope_label, key, lights=None, spots=None, lights_on=True):
     """Map is isolated: any failure leaves metrics/tables/export usable.
 
     Layer switches: offenses, powered lights and unknown-power lights (the last two only when
-    ``lights`` loaded). ``lights_on`` sets whether the light layers start on; after that the
-    switches keep the user's choice, including across section changes.
+    ``lights`` loaded). ``lights_on`` sets whether the light layers start on.
     """
     try:
         memo_key = (signature, astuple(filters), tuple(ids))
         cells = session_memo('cells', memo_key, lambda: mapping.generalize(adapters.mapped_records(d, filters, ids)))
+        st.caption(f'{scope_label}. Points are approximate: valid coordinates rounded to '
+                   f'{settings.MAP_DECIMALS} decimals (about 100 m) and aggregated per cell. Not measured lighting conditions.')
         if cells.empty:
-            st.info('No valid mapped nighttime offenses in this scope. Metrics and tables remain available.')
+            st.info('No valid mapped nighttime offenses in this scope. Metrics and tables above remain available.')
             return
         shown, reduced = mapping.render_cells(cells)
-        st.session_state.setdefault(f'{key}_offenses', True)
-        st.session_state.setdefault(f'{key}_powered', lights_on)
-        st.session_state.setdefault(f'{key}_unknown', lights_on)
-        switches = st.columns([1, 1.35, 1.35, 1])
-        show_offenses = switches[0].toggle('Offenses', key=f'{key}_offenses')
+        if reduced:
+            st.caption(f'Rendering reduced to the {len(shown):,} busiest of {len(cells):,} cells; counts are unaffected.')
+        switches = st.columns(3)
+        show_offenses = switches[0].toggle('Offenses (blue)', value=True, key=f'{key}_offenses')
         show_powered = show_unknown = False
         if lights is not None:
-            # Meaning of each layer is in the map legend and in Methods; no help icons here.
-            show_powered = switches[1].toggle('Powered lights', key=f'{key}_powered')
-            show_unknown = switches[2].toggle('Unknown power', key=f'{key}_unknown')
-        nearby, light_note = None, ''
+            show_powered = switches[1].toggle('Powered lights (yellow)', value=lights_on, key=f'{key}_powered',
+                                              help='City record says "Energized". Not a live outage check.')
+            show_unknown = switches[2].toggle('Unknown-power lights (grey)', value=lights_on, key=f'{key}_unknown',
+                                              help='Every other city status code; the source does not say whether '
+                                                   'these are on.')
+        nearby = None
         if show_powered or show_unknown:
             nearby = lights_view.lights_near_offenses(lights, shown, settings.MAP_DECIMALS)
             capped = len(nearby) >= lights_view.MAX_MAP_LIGHTS
             power = nearby['STATUS'].map(lights_view.power_label)
             keep = (power.eq('Unknown') & show_unknown) | (power.ne('Unknown') & show_powered)
             nearby = nearby.loc[keep]
-            light_note = (f" Showing {int(power[keep].ne('Unknown').sum()):,} powered and "
-                          f"{int(power[keep].eq('Unknown').sum()):,} unknown-power listed streetlights within about "
-                          '200 m of the mapped offenses' + (' (capped; those beside the busiest areas first)' if capped
-                                                            else '') + f'. Source: {lights_view.source_line(lights)}.')
-        fig = mapping.map_figure(shown, title, period, lights=nearby, spots=spots, show_offenses=show_offenses,
-                                 height=height)
-        st.plotly_chart(fig, config={'displaylogo': False, 'scrollZoom': True}, key=key)
+            st.caption(f"{int(power[keep].ne('Unknown').sum()):,} powered and {int(power[keep].eq('Unknown').sum()):,} "
+                       'unknown-power listed streetlights within about 200 m of the mapped offenses'
+                       + (' (capped; those beside the busiest areas first)' if capped else '') + '. Source: '
+                       f'{lights_view.source_line(lights)}.')
+        fig = mapping.map_figure(shown, title, period, lights=nearby, spots=spots, show_offenses=show_offenses)
+        st.plotly_chart(fig, config={'displaylogo': False}, key=key)
         outside = mapping.view(shown)['outside']
-        st.caption(f'{scope_label}. {int(cells["offenses"].sum()):,} mapped nighttime reported offenses in '
-                   f'{len(cells):,} cells. Locations are approximate: valid coordinates rounded to '
-                   f'{settings.MAP_DECIMALS} decimals (about 100 m). Not measured lighting conditions.'
-                   + (f' Rendering reduced to the {len(shown):,} busiest of {len(cells):,} cells; counts are '
-                      'unaffected.' if reduced else '')
+        st.caption(f'{int(cells["offenses"].sum()):,} mapped nighttime reported offenses in {len(cells):,} cells.'
                    + (f' The map opens on where most points are; {outside:,} plot outside this view, so zoom out to '
-                      'see them.' if outside else '') + light_note)
+                      'see them.' if outside else ''))
     except Exception:  # noqa: BLE001
         log.exception('map rendering failed')
         st.warning('The map could not be rendered. Metrics, charts and export are unaffected.')
 
 
-# ------------------------------------------------------------------ top bar + load
-PAGES = ['Priority Overview', 'District Evidence', 'Compare Districts', 'Methods & Data Quality']
-PAGE_HEAD = {
-    PAGES[0]: ('Which districts merit assessment first?',
-               'Reporting districts ranked by how often and how consistently nighttime offenses are reported. '
-               'Select a row to see its evidence.'),
-    PAGES[1]: ("Is this district's pattern recurring or concentrated?",
-               'One district: its score, monthly pattern, what and where offenses are reported, and nearby '
-               'listed streetlights.'),
-    PAGES[2]: ('How do selected districts compare on the same evidence?',
-               'Two to five districts side by side, with their original ranks.'),
-    PAGES[3]: ('How reliable and interpretable is this evidence?',
-               'Limitations, definitions, the full-source audit and data provenance.'),
-}
-# Widgets that live on one section only. Re-assigning them each run keeps their values while
-# another section is shown (Streamlit otherwise drops state for widgets that were not drawn).
-PERSIST = ['sort', 'top_n', 'show_all_columns', 'evidence_select', 'compare_select'] + MAP_LAYER_KEYS
-
-st.session_state.setdefault('page', PAGES[0])
-with st.container(key='topbar'):
-    brand_col, nav_col, fresh_col = st.columns([1.25, 3, 1.25], vertical_alignment='center')
-    with brand_col.container(key='brand'):
-        st.markdown('**Streetlight Assessment Planner**')
-        st.caption(settings.APP_EYEBROW)
-    with nav_col.container(key='nav'):
-        page = st.segmented_control('Section', PAGES, key='page', required=True, label_visibility='collapsed')
-    freshness = fresh_col.container(key='freshness')
+# ------------------------------------------------------------------ header + load
+style.hero(settings.APP_HEADLINE, settings.PURPOSE, settings.APP_EYEBROW)
+style.callouts(settings.WARNING_TEXT, settings.STREETLIGHT_TEXT)
 
 try:
     signature = launch_signature()
+    # Runs every time so the page layout never shifts; it only appears during a slow first load.
     with st.spinner('Loading and validating the data...'):
         bundle = cached_bundle(signature)
 except DataError as err:
@@ -266,50 +237,27 @@ lights = cached_lights(lights_signature())
 bounds = filtering.date_bounds(meta['full_max_date'])
 st.session_state['_bounds'] = bounds
 init_state(bounds)
-for persisted in PERSIST:
-    if persisted in st.session_state:
-        st.session_state[persisted] = st.session_state[persisted]
 
 data_through = pd.Timestamp(meta['data_through']) if meta['data_through'] else None
-freshness.markdown(
-    (f'Data through **{data_through:%b %d, %Y}**' if data_through else 'No valid dates'),
-    help=f"Source file {meta['processed_file'].rsplit('/', 1)[-1]} ({meta['rows']:,} rows). "
-         f'{settings.NIGHT_DEFINITION} Data refreshes on the 1st of each month when LAPD publishes a newer file.')
+style.chips(([('Data through', f'{data_through:%B %d, %Y}')] if data_through else [])
+            + [('Loaded file', f"{meta['processed_file'].rsplit('/', 1)[-1]} ({meta['rows']:,} rows)"),
+               ('Nighttime', '18:00–05:59, midnight included')])
 
-title, description = PAGE_HEAD[page]
-with st.container(key='pagehead'):
-    st.title(title, anchor=False)
-    st.caption(description)
-with st.container(key='notice'):
-    st.caption(f':material/info: **Not a causal finding.** {settings.WARNING_TEXT} Streetlights show listed locations, '
-               'not whether lights work.')
-
-# ------------------------------------------------------------------ filter toolbar
-ADVANCED = NON_DISTRICT[1:]  # offense codes, descriptions, crime against, premises
-
-with st.container(key='filters'):
-    bar = st.columns([1, 1, 1.5, 2.2, 0.8], vertical_alignment='bottom')
-    dates_ok = bounds is not None
-    start = bar[0].date_input('Start date (inclusive)', key='start', min_value=bounds[0] if bounds else None,
-                              max_value=bounds[1] if bounds else None, disabled=not dates_ok, format='YYYY-MM-DD')
-    end = bar[1].date_input('End date (inclusive)', key='end', min_value=bounds[0] if bounds else None,
-                            max_value=bounds[1] if bounds else None, disabled=not dates_ok, format='YYYY-MM-DD')
-    area_box, district_box = bar[2].container(), bar[3].container()
-    bar[4].button('Reset filters', on_click=reset_all, width='stretch', key='reset_button',
-                  icon=':material/restart_alt:', help='Reset every filter and selection to its default.')
-    # A plain expander, not a popover: popover bodies redraw checkboxes unreliably after reruns.
-    # Its label stays fixed so it keeps its open or closed state while filters change.
-    more_filters = st.expander('More filters: offense, premise, crime against, minimum active months',
-                               icon=':material/tune:')
-    advanced_cols = more_filters.columns([1, 1, 1, 1, 0.8])
-    filter_messages = st.container()
-    active_line = st.container(key='activefilters')
-
+# ------------------------------------------------------------------ sidebar filters
+sb = st.sidebar
+sb.header('Filters')
+sb.button('Reset all to defaults', on_click=reset_all, width='stretch', key='reset_button')
+sb.subheader('Dates')
+dates_ok = bounds is not None
 if not dates_ok:
-    filter_messages.error('Data error: no valid occurrence dates in the data. Date-dependent controls are disabled.')
+    sb.error('Data error: no valid occurrence dates in the data. Date-dependent controls are disabled.')
+start = sb.date_input('Start date (inclusive)', key='start', min_value=bounds[0] if bounds else None,
+                      max_value=bounds[1] if bounds else None, disabled=not dates_ok, format='YYYY-MM-DD')
+end = sb.date_input('End date (inclusive)', key='end', min_value=bounds[0] if bounds else None,
+                    max_value=bounds[1] if bounds else None, disabled=not dates_ok, format='YYYY-MM-DD')
 errors = filtering.date_errors(start, end, bounds)
 for e in errors:
-    filter_messages.error(e)
+    sb.error(e)
 dates_ok = not errors
 
 options = cached_options(signature)
@@ -317,27 +265,25 @@ streets = cached_streets(signature)
 categories = {}
 
 
-def lower_label(label):
-    """Lowercase a filter label for use mid-sentence, keeping acronyms such as NIBR."""
-    return ' '.join(w if w.isupper() else w.lower() for w in label.split())
-
-
 def category_widget(container, attr, column, label, choices, names=None, help=None):
     """All and none stay distinct: untick All to choose values; choosing nothing means no records."""
     with container:
-        all_on = st.checkbox(f'All {lower_label(label)}', key=f'all_{attr}', help=help or
+        all_on = st.checkbox(f'All {label.lower()}', key=f'all_{attr}', help=help or
                              'All includes records whose category is missing. Untick to choose specific values.')
         if not all_on:
-            st.multiselect(label, choices, key=f'sel_{attr}', placeholder='Search and choose',
-                           format_func=(lambda v: names.get(v, v)) if names else str, label_visibility='collapsed')
+            st.multiselect(label, choices, key=f'sel_{attr}', placeholder='Choose values',
+                           format_func=(lambda v: names.get(v, v)) if names else str)
             if not st.session_state[f'sel_{attr}']:
-                st.caption(f'No {lower_label(label)} selected: results are empty until you choose values or tick All.')
+                st.caption(f'No {label.lower()} selected: results are empty until you choose values or tick All.')
     categories[attr] = (all_on, st.session_state[f'sel_{attr}'])
 
 
+sb.subheader('Location')
+area_box, district_box = sb.container(), sb.container()
 category_widget(area_box, 'areas', 'AREA NAME', 'Areas', options['AREA NAME'])
-for col, (attr, column, label) in zip(advanced_cols, ADVANCED):
-    category_widget(col.container(), attr, column, label, options[column])
+more_filters = sb.expander('Offense and premise filters')
+for attr, column, label in NON_DISTRICT[1:]:
+    category_widget(more_filters.container(), attr, column, label, options[column])
 
 # F (no district) -> U, computed before the district widget so options derive from U.
 f_no_district = filtering.build_filters(start if dates_ok else None, end if dates_ok else None,
@@ -361,33 +307,16 @@ filters = filtering.build_filters(start if dates_ok else None, end if dates_ok e
 interval = selected_interval(d, filters) if dates_ok else (None, None)
 month_count = len(eligible_months(*interval)) if dates_ok else 0
 
-with advanced_cols[4]:
-    clamped = adapters.clamp_min_active(st.session_state['min_active'], month_count)
-    if clamped is not None:
-        st.session_state['min_active'] = clamped
-        st.number_input('Minimum active months', min_value=1, max_value=month_count, step=1, key='min_active',
-                        help='Hide districts active in fewer months. This never changes scores or ranks.')
-    else:
-        st.number_input('Minimum active months', value=1, disabled=True, key='_min_active_disabled')
-        st.caption('Disabled: the selected period has no eligible months.')
+sb.subheader('Recurrence')
+clamped = adapters.clamp_min_active(st.session_state['min_active'], month_count)
+if clamped is not None:
+    st.session_state['min_active'] = clamped
+    sb.number_input('Minimum active months', min_value=1, max_value=month_count, step=1, key='min_active',
+                    help='Hide districts active in fewer months. This never changes scores or ranks.')
+else:
+    sb.number_input('Minimum active months', value=1, disabled=True, key='_min_active_disabled')
+    sb.caption('Disabled: the selected period has no eligible months.')
 min_active = clamped or 1
-
-
-def active_filter_summary():
-    """One plain line saying which filters differ from their defaults."""
-    parts = []
-    if bounds and dates_ok and (start, end) != tuple(bounds):
-        parts.append(f'dates {start:%b %d, %Y} to {end:%b %d, %Y}')
-    for attr, _, label in settings.CATEGORY_FILTERS:
-        on, chosen = categories.get(attr, (True, []))
-        if not on:
-            parts.append(f'{lower_label(label)}: {len(chosen):,} chosen' if chosen else f'{lower_label(label)}: none chosen')
-    if min_active != settings.DEFAULT_MIN_ACTIVE:
-        parts.append(f'active in at least {min_active} months')
-    return ('Filtered by ' + '; '.join(parts) + '.') if parts else 'No filters applied: all areas, districts and categories.'
-
-
-active_line.caption(active_filter_summary())
 
 # ------------------------------------------------------------------ scopes
 E = adapters.eligible_scope(universe, filters.districts, min_active) if dates_ok else universe.iloc[:0]
@@ -415,103 +344,77 @@ for notice in st.session_state['notices']:
     st.toast(notice)
 st.session_state['notices'] = []
 
+tabs = st.tabs(['Priority Overview', 'District Evidence', 'Compare Districts', 'Methods and Data Quality'], key='main_tabs')
 partial = adapters.partial_months(*interval) if dates_ok else []
 
-
-def open_evidence():
-    st.session_state['page'] = PAGES[1]
-
-
 # ------------------------------------------------------------------ overview
-if page == PAGES[0]:
+with tabs[0]:
     if not dates_ok:
-        st.error('Choose a valid date range in the filter bar to see results. Filters are kept as entered.')
+        st.error('Choose a valid date range in the sidebar to see results. Filters are kept as entered.')
+    st.subheader('Which districts merit assessment first?')
     k = adapters.kpi_summary(E)
-    with st.container(key='kpis'):
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric('Nighttime reported offenses', fmt_int(k['nighttime']),
-                  help=f'{period}. {settings.NIGHT_DEFINITION}')
-        c2.metric('Eligible reporting districts', fmt_int(k['districts']),
-                  help=f'{settings.ELIGIBLE_HELP} Districts must be active in at least {min_active} month(s). The '
-                       "table limit doesn't change these totals.")
-        c3.metric('Mean district persistence', charts.percent(k['mean_persistence']),
-                  help='Average persistence rate across these districts, each counted equally.')
-        c4.metric('Valid mapped nighttime offenses', fmt_int(k['mapped']),
-                  help=f"Mapped coverage: {charts.percent(k['coverage'])}")
+    st.caption(f'{period}. Totals cover all {len(E):,} eligible districts.',
+               help=f'{settings.ELIGIBLE_HELP} Districts must be active in at least {min_active} month(s). The '
+                    f"table limit doesn't change the totals. Mapped coverage: {charts.percent(k['coverage'])}.")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric('Nighttime reported offenses', fmt_int(k['nighttime']))
+    c2.metric('Reporting districts', fmt_int(k['districts']))
+    c3.metric('Mean district persistence', charts.percent(k['mean_persistence']),
+              help='Average persistence rate across these districts, each counted equally.')
+    c4.metric('Valid mapped nighttime offenses', fmt_int(k['mapped']),
+              help=f"Mapped coverage: {charts.percent(k['coverage'])}")
 
     top_n = st.session_state['top_n']
-    T = adapters.overview_rows(E, top_n, st.session_state['sort'])
+    shown = 'all' if top_n == 'All' else f'top {top_n}'
+    st.subheader(f'Ranked reporting districts ({shown} of {len(E):,} eligible)')
+    zero_note = (f' {zero_night:,} district(s) with zero nighttime offenses score 0 and are not listed; see "How '
+                 'zeros are handled" in Methods and Data Quality.' if zero_night else '')
+    st.caption(f'Rank compares all {len(universe):,} districts. Select a row to see its evidence.',
+               help=f'Rank is among all districts after non-district filters. Recent period: {recent_text}. '
+                    f'{settings.DISTRICT_CODE_SHORT}{zero_note}')
+    controls = st.columns([2.4, 1, 1.25, 1.25], vertical_alignment='bottom')
+    sort_label = controls[0].selectbox('Sort table by', list(settings.SORT_OPTIONS), key='sort',
+                                       help='Reorders the shown rows only; membership, scores and ranks are unchanged.')
+    controls[1].selectbox('Show', settings.TOP_N_OPTIONS, key='top_n',
+                          format_func=lambda v: 'All' if v == 'All' else f'Top {v}',
+                          help='Limits the table, map and downloads. Totals above are unaffected.')
+    T = adapters.overview_rows(E, top_n, sort_label)
     st.session_state['_t_order'] = list(T['RPT Dist No'])
-    table_col, map_col = st.columns([1.08, 1], gap='medium')
-
-    with table_col.container(key='panel_table'):
-        shown = 'all' if top_n == 'All' else f'top {top_n}'
-        st.subheader(f'Ranked reporting districts ({shown} of {len(E):,} eligible)', anchor=False)
-        zero_note = (f' {zero_night:,} district(s) with zero nighttime offenses score 0 and are not listed; see '
-                     '"How zeros are handled" in Methods & Data Quality.' if zero_night else '')
-        st.caption(f'Recent = {recent_text}.',
-                   help=f'Rank is out of all {len(universe):,} districts after non-district filters, including '
-                        f'{len(universe) - len(E):,} not listed here (zero nighttime offenses, or below the minimum '
-                        f'active months or district selection). {settings.DISTRICT_CODE_SHORT}{zero_note}')
-        controls = st.columns([2.2, 1, 1.15, 1.15], vertical_alignment='bottom')
-        sort_label = controls[0].selectbox('Sort table by', list(settings.SORT_OPTIONS), key='sort',
-                                           help='Reorders the shown rows only; membership, scores and ranks are unchanged.')
-        controls[1].selectbox('Show', settings.TOP_N_OPTIONS, key='top_n',
-                              format_func=lambda v: 'All' if v == 'All' else f'Top {v}',
-                              help='Limits the table, map and downloads. Totals above are unaffected.')
-        if E.empty:
-            st.info('No districts match the current filters and minimum active months. '
-                    'Adjust or reset the filters above; your selections are kept.')
-        else:
-            active = st.session_state['active_district']
-            rows = [st.session_state['_t_order'].index(active)] if active in st.session_state['_t_order'] else []
-            key = f"overview_table_{st.session_state['table_nonce']}_{hash((tuple(T['RPT Dist No']), active))}"
-            columns = settings.DISPLAY_COLUMNS if st.session_state['show_all_columns'] else settings.COMPACT_COLUMNS
-            st.dataframe(display_frame(T, columns), hide_index=True, column_config=table_config(),
-                         on_select=lambda: on_table_select(key), selection_mode='single-row', key=key,
-                         selection_default={'selection': {'rows': rows}},
-                         height=min(3 + 35 * (len(T) + 1), 560))
-            controls[2].download_button('Worklist CSV', export.worklist_csv(T), file_name='district_worklist.csv',
-                                        mime='text/csv', width='stretch', icon=':material/download:',
-                                        help='Exactly these rows in this order, unrounded, all 15 columns, with plain '
-                                             'district codes. Import "RPT Dist No" as text to keep leading zeros.')
-            controls[3].download_button('Metadata', export.worklist_metadata(
-                meta=meta, filters=filters, resolved=resolved, min_active=min_active, top_n=top_n,
-                sort_label=sort_label, counts={'U': len(universe), 'E': len(E), 'T': len(T)}, recent=recent),
-                file_name='district_worklist_metadata.json', mime='application/json', width='stretch',
-                icon=':material/download:', help='JSON: filters, sort, counts, source and formulas behind this worklist.')
-            note, open_box, columns_box, clear_box = st.columns([2.2, 1.1, 1.2, 0.8], vertical_alignment='center')
-            note.caption(f'Selected: **{names[active]}**' if active else 'Select a row to see a district\'s evidence.')
-            open_box.button('Open evidence', on_click=open_evidence, disabled=active is None, key='open_evidence',
-                            type='primary', width='stretch', icon=':material/arrow_forward:')
-            columns_box.toggle('All columns', key='show_all_columns',
-                               help='Adds Area, Active and Eligible months, Avg/mo and Mapped. Downloads always have '
-                                    'all 15 columns.')
-            clear_box.button('Clear', on_click=clear_active, disabled=active is None, key='clear_button',
-                             type='tertiary', width='stretch', help='Clear the selected district.')
-
-    with map_col.container(key='panel_map'):
+    if E.empty:
+        st.info('No districts match the current filters and minimum active months. '
+                'Adjust or reset the filters in the sidebar; your selections are kept.')
+    else:
         active = st.session_state['active_district']
-        st.subheader(f'Where {names[active]} offenses are' if active else 'Where these offenses are', anchor=False)
-        if active:
-            render_map(d, filters, (active,), '', period,
-                       f'Map focus: selected district {names[active]} (may be outside the table). Clear the '
-                       'selection to return to the table districts', key='map_overview', lights=lights,
-                       lights_on=False, height=600)
-        elif dates_ok:
-            render_map(d, filters, adapters.scope_ids(T), '', period,
-                       f'Map scope: the {len(T):,} districts in the table', key='map_overview', lights=lights,
-                       lights_on=False, height=600)
-
-    score_col, quality_col = st.columns(2, gap='medium')
-    with score_col.expander('How the priority score works'):
-        st.markdown(
-            f'Each district earns up to **{100 * FREQUENCY_WEIGHT:.0f} points for nighttime volume** and up to '
-            f'**{100 * PERSISTENCE_WEIGHT:.0f} points for persistence** (how many months had any nighttime '
-            'offense), both by percentile among all districts. Tied districts share a percentile, so many '
-            'districts active every month split the top persistence rank. District Evidence shows the '
-            'breakdown for one district.')
-        if not T.empty:  # an empty selection has no rows to break down
+        rows = [st.session_state['_t_order'].index(active)] if active in st.session_state['_t_order'] else []
+        key = f"overview_table_{st.session_state['table_nonce']}_{hash((tuple(T['RPT Dist No']), active))}"
+        columns = settings.DISPLAY_COLUMNS if st.session_state['show_all_columns'] else settings.COMPACT_COLUMNS
+        st.dataframe(display_frame(T, columns), hide_index=True, column_config=table_config(),
+                     on_select=lambda: on_table_select(key), selection_mode='single-row', key=key,
+                     selection_default={'selection': {'rows': rows}})
+        controls[2].download_button('Worklist CSV', export.worklist_csv(T), file_name='district_worklist.csv',
+                                    mime='text/csv', width='stretch',
+                                    help='Exactly these rows in this order, unrounded, all 15 columns, with plain '
+                                         'district codes. Import "RPT Dist No" as text to keep leading zeros.')
+        controls[3].download_button('Metadata JSON', export.worklist_metadata(
+            meta=meta, filters=filters, resolved=resolved, min_active=min_active, top_n=top_n,
+            sort_label=sort_label, counts={'U': len(universe), 'E': len(E), 'T': len(T)}, recent=recent),
+            file_name='district_worklist_metadata.json', mime='application/json', width='stretch',
+            help='Filters, sort, counts, source and formulas behind this worklist.')
+        selected_note, columns_box, clear_box = st.columns([3, 1.3, 1], vertical_alignment='center')
+        selected_note.caption(f'Selected district: **{names[active]}**. See District Evidence.' if active else
+                              'Select a row to see that district in District Evidence.')
+        columns_box.toggle('Show all columns', key='show_all_columns',
+                           help='Adds Area, Active and Eligible months, Avg/mo and Mapped. Downloads always have '
+                                'all 15 columns.')
+        clear_box.button('Clear selection', on_click=clear_active, disabled=active is None, key='clear_button',
+                         width='stretch')
+        with st.expander('How the priority score works'):
+            st.markdown(
+                f'Each district earns up to **{100 * FREQUENCY_WEIGHT:.0f} points for nighttime volume** and up to '
+                f'**{100 * PERSISTENCE_WEIGHT:.0f} points for persistence** (how many months had any nighttime '
+                'offense), both by percentile among all districts. Tied districts share a percentile, so many '
+                'districts active every month split the top persistence rank. District Evidence shows the '
+                'breakdown for one district.')
             parts = T.apply(adapters.score_parts, axis=1, result_type='expand')
             breakdown = display_frame(T, ['Rank', 'RPT Dist No', 'Priority score']).assign(
                 **{'Volume points': parts['volume'].to_numpy(), 'Persistence points': parts['persistence'].to_numpy()})
@@ -519,7 +422,20 @@ if page == PAGES[0]:
                 table_config(),
                 **{'Volume points': st.column_config.NumberColumn(format='%.1f', help=f'Out of {100 * FREQUENCY_WEIGHT:.0f}'),
                    'Persistence points': st.column_config.NumberColumn(format='%.1f', help=f'Out of {100 * PERSISTENCE_WEIGHT:.0f}')}))
-    with quality_col.expander('Data-quality summary'):
+
+    st.subheader('Approximate offense locations')
+    active = st.session_state['active_district']
+    if active:
+        render_map(d, filters, (active,), f'Mapped nighttime reported offenses, {names[active]}', period,
+                   f'Map focus: selected district {names[active]} (may be outside the table). '
+                   'Clear the selection to return to the table districts', key='map_overview',
+                   lights=lights, lights_on=False)
+    elif dates_ok:
+        render_map(d, filters, adapters.scope_ids(T), 'Mapped nighttime reported offenses, overview districts',
+                   period, f'Map scope: the {len(T):,} districts in the table', key='map_overview',
+                   lights=lights, lights_on=False)
+
+    with st.expander('Data-quality summary'):
         q = quality
         st.markdown(
             f"- Full-source audit (unfiltered): {q['processed_rows']:,} processed rows; "
@@ -528,96 +444,46 @@ if page == PAGES[0]:
             f"- {q['invalid_coordinates_total']:,} records have invalid coordinates (still counted in district metrics, not mapped).\n"
             f"- Full-source qualifying mapped coverage: {q['qualifying_mapped_percentage']:.2f}%.\n"
             f"- Mapped coverage for the eligible selected districts: {charts.percent(k['coverage'])}.\n"
-            "- See Methods & Data Quality for the full audit, definitions and limitations.")
+            "- See Methods and Data Quality for the full audit, definitions and limitations.")
 
 # ------------------------------------------------------------------ evidence
-elif page == PAGES[1]:
-    pick, pick_note = st.columns([2.2, 1], vertical_alignment='bottom')
-    pick.selectbox('Reporting district', [None] + e_ids, key='evidence_select', on_change=on_evidence_change,
-                   format_func=lambda v: 'Choose a district' if v is None else ranked_names[v],
-                   help='Type a code, area or street to search.')
-    pick_note.caption(f'{len(e_ids):,} eligible districts, including those outside the overview table. {period}.')
+with tabs[1]:
+    st.subheader('Is this district\'s pattern recurring or concentrated?')
+    st.caption(f'Choices: all {len(e_ids):,} eligible districts, including those outside the overview table. '
+               f'Period: {period}.')
+    st.selectbox('Reporting district', [None] + e_ids, key='evidence_select', on_change=on_evidence_change,
+                 format_func=lambda v: 'Choose a district' if v is None else ranked_names[v])
     active = st.session_state['active_district']
     if not e_ids:
         st.info('No eligible districts under the current filters.')
     elif active is None:
-        st.info('Choose a district above, or select a row in Priority Overview and press Open evidence.')
+        st.info('Select a district here or click a row in the Priority Overview table to see its evidence.')
     else:
         ev = session_memo('evidence', (signature, astuple(filters), active),
                           lambda: adapters.evidence(d, filters, active, universe))
         row = ev['row']
         st.markdown(adapters.evidence_sentence(row, period, names[active]))
-        with st.container(key='kpis'):
-            m = st.columns(4)
-            m[0].metric('Original rank', fmt_int(row['Rank']), help=f"Area: {adapters.area_label(row['AREA NAME'])}")
-            m[1].metric('Priority score', f"{row['Priority score']:.1f}", help=settings.SCORE_FORMULA)
-            m[2].metric('Nighttime reported offenses', fmt_int(row['Nighttime reported offenses']),
-                        help=f"Recent ({recent_text}): {fmt_int(row['Recent nighttime offenses'])}")
-            m[3].metric('Active months', f"{int(row['Active months'])} of {int(row['Eligible months'])}",
-                        help=f"Persistence rate {charts.percent(row['Persistence rate'])}")
-
-        left, right = st.columns([1, 1.15], gap='medium')
-        spots = None
-        with left.container(key='panel_left'):
-            st.subheader('Why this score', anchor=False)
-            st.markdown(adapters.score_sentence(row))
-            show_chart(charts.score_bar(adapters.score_parts(row)), 'No score to show.', 'chart_score_parts')
-            st.subheader(f'Streetlights near these offenses (within {RADIUS_FT} ft)', anchor=False)
-            if lights is None:
-                st.info('Streetlight data is unavailable right now. Every other figure on this page is unaffected.')
-            else:
-                near = session_memo('lights', (signature, astuple(filters), active), lambda: lights_view.offense_summary(
-                    adapters.mapped_records(d, filters, (active,)), lights))
-                if near is None:
-                    st.info('No mapped nighttime offenses in this selection, so there is nothing to measure.')
-                else:
-                    c = st.columns(2)
-                    c[0].metric(f'No listed light within {RADIUS_FT} ft', charts.percent(near['no_light_share']),
-                                help=f"{near['no_light']:,} of {near['offenses']:,} mapped nighttime offenses measured")
-                    c[1].metric('Median distance to nearest light', f"{near['median_ft']:,.0f} ft")
-                    st.caption('Locations are LAPD hundred-block points, so these are lights near the recorded block, '
-                               'not at the exact spot. Lights are listed assets: the data does not say whether they '
-                               'work or how bright they are. Not part of the priority score.')
-                st.subheader('Spots to check on site', anchor=False)
-                spots = session_memo('spots', (signature, astuple(filters), active), lambda: lights_view.assessment_spots(
-                    adapters.mapped_records(d, filters, (active,)), lights, settings.MAP_DECIMALS))
-                if spots is None or spots.empty:
-                    st.info(f'No place in this district has two or more nighttime offenses without a listed streetlight '
-                            f'within {RADIUS_FT} ft in this selection.')
-                else:
-                    st.dataframe(spots.drop(columns=['lat', 'lon']), hide_index=True, column_config={
-                        'Spot': st.column_config.NumberColumn(width=50),
-                        'Near': st.column_config.TextColumn(help='Most common street or intersection recorded there '
-                                                                  '(block numbers removed)'),
-                        'Offenses with no listed light': st.column_config.NumberColumn(
-                            format='localized', help=f'Nighttime offenses in this ~100 m area with no listed '
-                                                     f'streetlight within {RADIUS_FT} ft'),
-                        'Months with these offenses': st.column_config.NumberColumn(format='localized'),
-                        'Median feet to nearest light': st.column_config.NumberColumn(format='%.0f ft')})
-                    st.caption('Places where several nighttime offenses had no listed streetlight nearby, numbered on '
-                               'the map. A place to look on site, not proof that lighting is missing or that it caused '
-                               'offenses. The city list covers Bureau of Street Lighting poles only, so airports, '
-                               'ports, freeways and private lots can be lit but unlisted: check the premise column.')
-        with right.container(key='panel_right'):
-            st.subheader('Approximate mapped locations', anchor=False)
-            render_map(d, filters, (active,), '', period,
-                       f'Map scope: district {names[active]}; mapped coverage {charts.percent(ev["coverage"])}',
-                       key='map_evidence', lights=lights, spots=spots, height=640)
-
+        m = st.columns(4)
+        m[0].metric('Original rank', fmt_int(row['Rank']), help=f"Area: {adapters.area_label(row['AREA NAME'])}")
+        m[1].metric('Priority score', f"{row['Priority score']:.1f}", help=settings.SCORE_FORMULA)
+        m[2].metric('Nighttime reported offenses', fmt_int(row['Nighttime reported offenses']),
+                    help=f"Recent ({recent_text}): {fmt_int(row['Recent nighttime offenses'])}")
+        m[3].metric('Active months', f"{int(row['Active months'])} of {int(row['Eligible months'])}",
+                    help=f"Persistence rate {charts.percent(row['Persistence rate'])}")
+        st.markdown('**Why this score**')
+        st.markdown(adapters.score_sentence(row))
+        show_chart(charts.score_bar(adapters.score_parts(row)), 'No score to show.', 'chart_score_parts')
         fig = charts.monthly_line(ev['monthly'], f'Monthly nighttime reported offenses, {names[active]}', period,
                                   names, partial)
         show_chart(fig, 'No monthly data for this selection.', 'chart_evidence_monthly')
-        comp_left, comp_right = st.columns(2, gap='medium')
-        with comp_left:
-            fig = charts.composition_bar(ev['offenses'], 'NIBR Description',
-                                         f"Offense composition (top {settings.TOP_CATEGORIES} of "
-                                         f"{ev['offense_categories']:,} descriptions)", period)
-            show_chart(fig, 'No offense categories.', 'chart_offenses')
-        with comp_right:
-            fig = charts.composition_bar(ev['premises'], 'Premise Desc',
-                                         f"Premise composition (top {settings.TOP_CATEGORIES} of "
-                                         f"{ev['premise_categories']:,} premises)", period)
-            show_chart(fig, 'No premise categories.', 'chart_premises')
+        fig = charts.composition_bar(ev['offenses'], 'NIBR Description',
+                                     f"Offense composition (top {settings.TOP_CATEGORIES} of "
+                                     f"{ev['offense_categories']:,} descriptions)", period)
+        show_chart(fig, 'No offense categories.', 'chart_offenses')
+        fig = charts.composition_bar(ev['premises'], 'Premise Desc',
+                                     f"Premise composition (top {settings.TOP_CATEGORIES} of "
+                                     f"{ev['premise_categories']:,} premises)", period)
+        show_chart(fig, 'No premise categories.', 'chart_premises')
         st.caption(f'"{settings.OTHER_LABEL}" sums every category below the top {settings.TOP_CATEGORIES}. '
                    '"Unknown" marks records with no recorded description/premise; it is different from source '
                    'labels such as "Location Unknown". Shares are of this district\'s nighttime total.')
@@ -626,24 +492,63 @@ elif page == PAGES[1]:
                 st.dataframe(ev[name][[col, 'nighttime_offenses', 'share']].rename(
                     columns={'nighttime_offenses': 'Nighttime reported offenses', 'share': 'Share of district'}),
                     hide_index=True, column_config={'Share of district': st.column_config.NumberColumn(format='percent')})
+        st.markdown(f'**Streetlights near these offenses** (within {RADIUS_FT} ft of the recorded location)')
+        if lights is None:
+            st.info('Streetlight data is unavailable right now. Every other figure on this page is unaffected.')
+        else:
+            near = session_memo('lights', (signature, astuple(filters), active), lambda: lights_view.offense_summary(
+                adapters.mapped_records(d, filters, (active,)), lights))
+            if near is None:
+                st.info('No mapped nighttime offenses in this selection, so there is nothing to measure.')
+            else:
+                c = st.columns(4)
+                c[0].metric(f'No listed light within {RADIUS_FT} ft', charts.percent(near['no_light_share']),
+                            help=f"{near['no_light']:,} of {near['offenses']:,} mapped nighttime offenses measured")
+                c[1].metric('Median distance to nearest light', f"{near['median_ft']:,.0f} ft")
+                st.caption('Locations are LAPD hundred-block points, so these are lights near the recorded block, not '
+                           'at the exact spot. Lights are listed assets: the data does not say whether they work or how '
+                           'bright they are. Not part of the priority score.')
+        spots = None
+        if lights is not None:
+            st.markdown('**Spots to check on site**')
+            spots = session_memo('spots', (signature, astuple(filters), active), lambda: lights_view.assessment_spots(
+                adapters.mapped_records(d, filters, (active,)), lights, settings.MAP_DECIMALS))
+            if spots is None or spots.empty:
+                st.info(f'No place in this district has two or more nighttime offenses without a listed streetlight '
+                        f'within {RADIUS_FT} ft in this selection.')
+            else:
+                st.dataframe(spots.drop(columns=['lat', 'lon']), hide_index=True, column_config={
+                    'Spot': st.column_config.NumberColumn(width=50),
+                    'Near': st.column_config.TextColumn(help='Most common street or intersection recorded there '
+                                                              '(block numbers removed)'),
+                    'Offenses with no listed light': st.column_config.NumberColumn(
+                        format='localized', help=f'Nighttime offenses in this ~100 m area with no listed streetlight '
+                                                 f'within {RADIUS_FT} ft'),
+                    'Months with these offenses': st.column_config.NumberColumn(format='localized'),
+                    'Median feet to nearest light': st.column_config.NumberColumn(format='%.0f ft')})
+                st.caption('Places where several nighttime offenses had no listed streetlight nearby, numbered on the '
+                           'map below. A place to look on site, not proof that lighting is missing or that it caused '
+                           'offenses. The city list covers Bureau of Street Lighting poles only, so airports, ports, '
+                           'freeways and private lots can be lit but unlisted: check the premise column.')
+        st.markdown('**Approximate mapped locations for this district**')
+        render_map(d, filters, (active,), f'Mapped nighttime reported offenses, {names[active]}', period,
+                   f'Map scope: district {names[active]}; mapped coverage {charts.percent(ev["coverage"])}',
+                   key='map_evidence', lights=lights, spots=spots)
 
 # ------------------------------------------------------------------ comparison
-elif page == PAGES[2]:
+with tabs[2]:
+    st.subheader('How do selected districts compare on the same evidence?')
+    st.caption(f'Choose {settings.COMPARE_MIN}-{settings.COMPARE_MAX} districts from the {len(e_ids):,} eligible '
+               f'districts, including ones outside the overview table. Ranks are original. Period: {period}.')
     if len(e_ids) < settings.COMPARE_MIN:
         st.info(f'Comparison needs at least {settings.COMPARE_MIN} eligible districts; the current filters leave '
                 f'{len(e_ids)}. Broaden the filters or lower the minimum active months.')
     else:
         st.multiselect('Districts to compare', e_ids, key='compare_select', max_selections=settings.COMPARE_MAX,
-                       format_func=lambda v: ranked_names[v], placeholder='Search and choose 2 to 5 districts',
-                       help=f'From the {len(e_ids):,} eligible districts, including ones outside the overview table. '
-                            f'Ranks are original. {period}.')
+                       format_func=lambda v: ranked_names[v])
         chosen = st.session_state['compare_select']
         if len(chosen) < settings.COMPARE_MIN:
-            hint, quick = st.columns([3, 1], vertical_alignment='center')
-            hint.caption(f'Choose {settings.COMPARE_MIN} to {settings.COMPARE_MAX} districts above, or start from the '
-                         'three highest-ranked eligible districts.')
-            quick.button('Compare top 3', key='compare_top3', width='stretch', icon=':material/compare_arrows:',
-                         on_click=lambda: st.session_state.update(compare_select=e_ids[:3]))
+            st.info(f'Select at least {settings.COMPARE_MIN} districts (up to {settings.COMPARE_MAX}).')
         else:
             result = session_memo('compare', (signature, astuple(filters), tuple(chosen)),
                                   lambda: adapters.comparison(d, filters, chosen, E))
@@ -654,39 +559,35 @@ elif page == PAGES[2]:
                                     lambda: lights_view.summary_columns(d, filters, chosen, lights,
                                                                         adapters.mapped_records))
                 near['RPT Dist No'] = near['RPT Dist No'].map(lambda v: names.get(v, v))
-                st.subheader(f'Streetlights near each district\'s offenses (within {RADIUS_FT} ft)', anchor=False)
-                st.caption('Context only; not part of the score.')
+                st.markdown(f'**Streetlights near each district\'s offenses** (within {RADIUS_FT} ft; '
+                            'not part of the score)')
                 st.dataframe(near.rename(columns={'RPT Dist No': 'Reporting district'}), hide_index=True,
                              column_config={
                                  f'No light within {RADIUS_FT} ft': st.column_config.NumberColumn(format='percent'),
                                  'Median feet to nearest light': st.column_config.NumberColumn(format='%.0f ft')})
-            panels, monthly = st.columns(2, gap='medium')
-            with panels:
-                show_chart(charts.comparison_panels(table, period, names), 'No comparison data.', 'chart_compare_panels')
-            with monthly:
-                fig = charts.monthly_line(result['monthly'], 'Monthly nighttime reported offenses, selected districts',
-                                          period, names, partial)
-                show_chart(fig, 'No monthly data.', 'chart_compare_monthly')
+            fig = charts.comparison_panels(table, period, names)
+            show_chart(fig, 'No comparison data.', 'chart_compare_panels')
+            fig = charts.monthly_line(result['monthly'], 'Monthly nighttime reported offenses, selected districts', period,
+                                      names, partial)
+            show_chart(fig, 'No monthly data.', 'chart_compare_monthly')
 
 # ------------------------------------------------------------------ methods
-else:
+with tabs[3]:
     q = quality
-    lim_col, def_col = st.columns(2, gap='large')
-    with lim_col:
-        st.subheader('Limitations', anchor=False)
-        st.markdown('\n'.join(f'- {item}' for item in settings.LIMITATIONS))
-        st.subheader('How zeros are handled', anchor=False)
-        st.markdown('\n'.join(f'- {rule}' for rule in settings.ZERO_RULES))
-        st.caption(f'In the current selection, {zero_night:,} of {len(universe):,} ranked districts have zero '
-                   'nighttime reported offenses (score 0, not listed).')
-    with def_col:
-        st.subheader('What reporting-district codes mean', anchor=False)
-        st.markdown(settings.DISTRICT_CODE_HELP)
-        st.subheader('Mapped coverage in the current selection', anchor=False)
-        k = adapters.kpi_summary(E)
-        st.markdown(f"{fmt_int(k['mapped'])} of {fmt_int(k['nighttime'])} nighttime reported offenses in the "
-                    f"{fmt_int(k['districts'])} eligible districts have valid coordinates "
-                    f"(mapped coverage {charts.percent(k['coverage'])}).")
+    st.subheader('How reliable and interpretable is this evidence?')
+    st.markdown('#### Limitations')
+    st.markdown('\n'.join(f'- {item}' for item in settings.LIMITATIONS))
+    st.markdown('#### How zeros are handled')
+    st.markdown('\n'.join(f'- {rule}' for rule in settings.ZERO_RULES))
+    st.caption(f'In the current selection, {zero_night:,} of {len(universe):,} ranked districts have zero '
+               'nighttime reported offenses (score 0, not listed).')
+    st.markdown('#### What reporting-district codes mean')
+    st.markdown(settings.DISTRICT_CODE_HELP)
+    st.markdown('#### Mapped coverage in the current selection')
+    k = adapters.kpi_summary(E)
+    st.markdown(f"{fmt_int(k['mapped'])} of {fmt_int(k['nighttime'])} nighttime reported offenses in the "
+                f"{fmt_int(k['districts'])} eligible districts have valid coordinates "
+                f"(mapped coverage {charts.percent(k['coverage'])}).")
     with st.expander('Metric definitions'):
         st.markdown(f"""
 - **Qualifying nighttime record:** inside the selected dates and category filters, {settings.NIGHT_DEFINITION.lower()}

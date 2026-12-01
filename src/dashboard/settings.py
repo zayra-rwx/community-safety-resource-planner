@@ -36,7 +36,7 @@ RANKED_COLUMNS = DISPLAY_COLUMNS + ['Frequency percentile', 'Persistence percent
                                     'Recent period start', 'Recent period end']
 COLUMN_LABELS = {'RPT Dist No': 'Reporting district', 'AREA NAME': 'Area'}
 
-# Categorical filters: (Filters attribute, source column, filter-bar label).
+# Categorical filters: (Filters attribute, source column, sidebar label).
 CATEGORY_FILTERS = [
     ('areas', 'AREA NAME', 'Areas'),
     ('districts', 'RPT Dist No', 'Reporting districts'),
@@ -120,10 +120,10 @@ LIMITATIONS = [
     'The data refreshes on the 1st of each month when LAPD has published a newer file and every check '
     'passes, so counts and ranks can shift between months as new and late reports arrive.',
     'Locations are approximate source values. The coordinate box is only a broad screen, not a '
-    'jurisdiction or geocoding check; some "valid" points may lie far from their district (known issue, '
-    'documented in the team audit).',
+    'jurisdiction or geocoding check; some "valid" points may lie far from their district (team audit '
+    'AUDIT-ZAYRA-01, open).',
     'Some reporting-district keys are two-digit area-level codes (01-21) with little or no mapped '
-    'location; they are ranked as recorded (known issue, documented in the team audit).',
+    'location; they are ranked as recorded (team audit AUDIT-ZAYRA-02, open).',
     'Recorded midnight (0000) may reflect a source convention for unknown times; it is kept as recorded '
     'and flagged, not inferred.',
     'Streetlights are listed assets from the city STLIGHT file: no outage, brightness or condition data exists, '

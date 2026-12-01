@@ -39,26 +39,3 @@ widget keys and tests unchanged.
 | 14 | Review: "1,164 eligible" vs "1,172 districts" counts disagree | **Rejected (not a bug)** | 1,172 is the ranking universe; 1,164 are eligible (active in at least one month). The caption tooltip explains it. | Overview caption help |
 
 **Result:** all 90 tests pass, no horizontal scroll at 390 or 1440 wide, and the app loads without errors.
-
-## Product redesign run (2026-12-01)
-
-Run: `/hallmark-streamlit` with the team's full redesign brief (bright municipal analytics product,
-team-specified tokens: #F8FAFC canvas, white surfaces, slate text, #2563EB accent, amber for streetlights,
-Inter, 6-8px radius; no sidebar; top navigation; horizontal filter toolbar). Replaces the Almanac restyle.
-
-| # | Suggestion | Decision | Why | Evidence |
-| --- | --- | --- | --- | --- |
-| 15 | Remove the sidebar; top navigation; filter toolbar; table and map side by side | **Accepted** | The team's brief. Tabs could not sit above a shared filter bar, so a segmented control now selects one section at a time; selections are kept across sections. | `app.py`; `tests/test_layout.py` (no sidebar, state kept across sections) |
-| 16 | Advanced filters in a pop-over panel | **Changed** | The pop-over drew its "All ..." checkboxes unticked after reruns while they were ticked, which contradicted the "No filters applied" line. Moved to a collapsed expander under the toolbar, which draws correctly and keeps its values. | screenshots r3 vs r4; `test_advanced_filters_keep_their_values...` |
-| 17 | Review: "Not a causal finding" in a bordered amber panel, capped width | **Changed** | Streamlit fixed the panel height before the text wrapped, so the second line spilled outside the border. Kept the required sentence verbatim as plain text with a darker amber label. | screenshots r4 vs r6 |
-| 18 | Review: persistence segment was amber (reserved for streetlights); odd axis ticks | **Accepted** | Light blue segment, ticks 0 / 60 / 100. | `charts.score_bar` |
-| 19 | Review: low-contrast captions, ~20 help icons, empty Compare screen, cut-off map switch labels, empty extra table row | **Accepted** | Caption colour forced to #64748B; help icons removed from date inputs and map switches (legend explains layers); "Compare top 3" button; shorter switch labels; table height fits its rows. | screenshots r6 |
-| 20 | Review: internal audit IDs (with a teammate's name) shown in Limitations | **Accepted** | Now "known issue, documented in the team audit". | `settings.LIMITATIONS` |
-| 21 | Review: rename "NIBR" to "NIBRS" | **Rejected** | "NIBR Code" is the actual field name in LAPD's dataset. | n/a |
-| 22 | Lint REFLEX 1: Inter is the stock face | **Waived** | The team's brief names Inter; one family across UI, tables and charts. | stylesheet stamp |
-
-**Bug the tests caught during the build:** the score explainer crashed when a filter left no districts
-(it had moved outside the empty-selection guard). Fixed; `test_all_and_none_stay_distinct...` covers it.
-
-**Result:** 95 tests pass (90 earlier plus 5 layout tests). Lint 0 FAIL. No sidebar, no horizontal scroll
-and no exceptions at 1440x900 and 1920x1080 in all four sections. Data load check passes.

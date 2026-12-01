@@ -44,7 +44,6 @@ def test_sentence_explains_shared_top_persistence_rank():
 def evidence_app():
     at = AppTest.from_file(APP, default_timeout=300).run()
     code = at.dataframe[0].value['RPT Dist No'].iloc[0].split(' · ')[0]
-    at.button_group(key='page').set_value('District Evidence').run()  # sections render one at a time
     at.selectbox(key='evidence_select').select(code).run()
     assert not at.exception
     return at
@@ -60,7 +59,6 @@ def test_overview_table_is_compact_until_all_columns_is_on():
 
 def test_evidence_leads_with_four_figures_and_a_score_breakdown(evidence_app):
     labels = [m.label for m in evidence_app.metric]
-    # Only the District Evidence section renders, so its four figures lead the page.
-    assert labels[:4] == ['Original rank', 'Priority score', 'Nighttime reported offenses', 'Active months']
+    assert labels[4:8] == ['Original rank', 'Priority score', 'Nighttime reported offenses', 'Active months']
     assert any(m.value.startswith('**Score ') for m in evidence_app.markdown)
     assert any('Nighttime volume' in c.proto.spec for c in evidence_app.get('plotly_chart'))

@@ -49,7 +49,7 @@ reduce them.
 - Rankings support assessment prioritization only. They are not predictions, danger
   labels or enforcement recommendations.
 
-The app's **Methods & Data Quality** section has the full list.
+The app's **Methods and Data Quality** tab has the full list.
 
 ## Run the dashboard
 
@@ -69,15 +69,8 @@ and `reports/phase2/data_dictionary.csv`. The raw CSV is not needed to run it.
 
 ## Dashboard views
 
-The four sections sit in the top bar, with the data date on the right. Below each
-section's title, one filter bar holds the dates, areas and reporting districts.
-**More filters** opens the offense, premise and crime-against filters and the
-minimum active months. Filters and selections carry across sections. There is no
-sidebar.
-
-- **Priority Overview:** a totals strip, then the ranked districts and the
-  approximate offense map side by side, with worklist CSV and metadata downloads.
-  Select a row and press **Open evidence** to jump to that district.
+- **Priority Overview:** ranked districts, totals, an approximate offense map, and
+  the worklist CSV and metadata downloads.
 - **District Evidence:** one district's monthly counts, persistence, offense and
   premise composition, how many offenses have no listed streetlight within 150 ft,
   a map of offenses with nearby streetlights, and **spots to check on site**: the
@@ -87,7 +80,7 @@ sidebar.
   list does not include (LAX tops district 1494 for this reason).
 - **Compare Districts:** 2 to 5 districts on the same evidence, with original ranks
   and the same streetlight figures.
-- **Methods & Data Quality:** limitations, how zeros are handled, definitions,
+- **Methods and Data Quality:** limitations, how zeros are handled, definitions,
   the full-source audit and data provenance.
 
 District labels such as `0182 · Central · near S Flower St` combine the official
