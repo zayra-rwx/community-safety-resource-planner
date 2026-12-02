@@ -104,6 +104,7 @@ def reset_all():
         st.session_state[key] = value
     st.session_state['table_nonce'] += 1
     st.session_state.pop('_memo', None)
+    st.session_state.pop('compare_seeded', None)
 
 
 def set_active(district):
@@ -325,6 +326,10 @@ pruned = adapters.reconcile(st.session_state['compare_select'], e_ids)
 if len(pruned) != len(st.session_state['compare_select']):
     st.session_state['notices'].append('Comparison districts that no longer match your filters were removed.')
 st.session_state['compare_select'] = pruned
+if not st.session_state.get('compare_seeded') and len(e_ids) >= settings.COMPARE_MIN:
+    # Compare opens on the top three once; after that the reader's choice, even an empty one, stands.
+    st.session_state['compare_select'] = e_ids[:3]
+    st.session_state['compare_seeded'] = True
 recent = adapters.recent_for(d, filters) if dates_ok else (None, None)
 recent_text = adapters.recent_label(*recent)
 period = adapters.period_label(*interval) if dates_ok else 'No valid period'
@@ -453,13 +458,15 @@ with tabs[1]:
     st.subheader('Is this district\'s pattern recurring or concentrated?')
     st.caption(f'Choices: all {len(e_ids):,} eligible districts, including those outside the overview table. '
                f'Period: {period}.')
+    # With nothing picked, the tab opens on the top-ranked district instead of an empty page.
+    top_pick = e_ids[0] if e_ids else None
     st.selectbox('Reporting district', [None] + e_ids, key='evidence_select', on_change=on_evidence_change,
-                 format_func=lambda v: 'Choose a district' if v is None else ranked_names[v])
-    active = st.session_state['active_district']
+                 format_func=lambda v: 'Choose a district' if v is None else ranked_names[v],
+                 placeholder=(f'Showing the top-ranked district, {ranked_names[top_pick]}. Choose another'
+                              if top_pick else 'Choose a district'))
+    active = st.session_state['active_district'] or top_pick
     if not e_ids:
         st.info('No eligible districts under the current filters.')
-    elif active is None:
-        st.info('Select a district here or click a row in the Priority Overview table to see its evidence.')
     else:
         ev = session_memo('evidence', (signature, astuple(filters), active),
                           lambda: adapters.evidence(d, filters, active, universe))
