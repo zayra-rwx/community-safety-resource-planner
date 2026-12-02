@@ -175,7 +175,7 @@ def render_map(d, filters, ids, title, period, scope_label, key):
 
 
 def render_city(d, filters, ids, period):
-    """Header map of every eligible district; isolated like render_map so a failure never blocks the page."""
+    """Header map of every eligible district, 2D (Plotly) or 3D (deck.gl); isolated like render_map."""
     if not ids:
         st.info('No eligible districts to map under the current filters.')
         return
@@ -183,14 +183,18 @@ def render_city(d, filters, ids, period):
         def build():
             records = adapters.mapped_records(d, filters, ids)
             areas = mapping.area_labels(records)
-            return (mapping.monthly_cells(records), mapping.monthly_cells(records, decimals=3),
+            return (mapping.generalize(records), mapping.monthly_cells(records),
                     areas.assign(area=areas['area'].map(adapters.area_label)))
-        monthly, fine, areas = session_memo('city', (signature, astuple(filters), tuple(ids)), build)
-        html = city3d.page(monthly, period, areas, fine)
-        if html is None:
+        cells, monthly, areas = session_memo('city', (signature, astuple(filters), tuple(ids)), build)
+        view = st.segmented_control('Map view', ['2D', '3D'], default='2D', key='city_view',
+                                    label_visibility='collapsed')
+        if cells.empty:
             st.info('No valid mapped nighttime offenses in this scope.')
+        elif view == '3D':
+            components.html(city3d.page(monthly, period, areas), height=640)
         else:
-            components.html(html, height=640)
+            st.plotly_chart(mapping.city_figure(mapping.render_cells(cells)[0], period),
+                            config={'displaylogo': False, 'scrollZoom': True}, key='map_city')
     except Exception:  # noqa: BLE001
         log.exception('city map rendering failed')
         st.warning('The city map could not be rendered. Metrics, tables and export are unaffected.')
@@ -342,9 +346,9 @@ with hero:
                help=settings.ELIGIBLE_HELP)
 with city:
     style.city_head('Where the nighttime reports fall',
-                    'Every eligible district. In 2D each point is an area about 100 m across; in 3D each column is '
-                    'about 1 km. Brighter or taller means more mapped nighttime reported offenses. '
-                    'Not measured lighting conditions.')
+                    'Every eligible district. In 2D each point is an area about 100 m across: zoom in to see where '
+                    'reports fall, zoom out to see where they gather. In 3D each column is about 1 km and the months '
+                    'can be played. Not measured lighting conditions.')
     render_city(d, filters, e_ids, period)
     top = T.head(settings.REGISTER_ROWS)
     trend = session_memo('trend', (signature, astuple(filters), tuple(top['RPT Dist No'])),

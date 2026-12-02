@@ -123,3 +123,26 @@ def area_labels(mapped):
     out = work.groupby('AREA NAME')[['lat', 'lon']].median().round(3)
     out['offenses'] = work.groupby('AREA NAME')['UniqueNIBRNo'].nunique()
     return out.reset_index().rename(columns={'AREA NAME': 'area'})
+
+
+def city_figure(cells, period, height=640):
+    """The header's 2D city map: every generalized cell as a point of cold light on the dark basemap."""
+    if cells.empty:
+        return None
+    hover = ('<b>%{customdata[0]:,} nighttime reported offenses</b> (approximate cell)<br>'
+             'Reporting district(s): %{customdata[1]}<br>'
+             f'Period: {period}<extra></extra>')
+    order = cells.sort_values('offenses')  # brightest cells drawn last, on top
+    fig = go.Figure(go.Scattermap(
+        lat=order['lat'], lon=order['lon'], mode='markers', hovertemplate=hover,
+        customdata=list(zip(order['offenses'], order['district_list'])),
+        marker=dict(size=3 + 9 * (order['offenses'] / order['offenses'].max()) ** 0.5, color=order['offenses'],
+                    colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)], cmin=1,
+                    cmax=max(float(order['offenses'].quantile(0.99)), 2.0), opacity=0.85, showscale=False)))
+    opening = view(cells)
+    fig.update_layout(
+        map=dict(style='carto-darkmatter', zoom=max(opening['zoom'] - 0.4, 8.6),
+                 center=dict(lat=opening['lat'], lon=opening['lon'])),
+        margin=dict(l=0, r=0, t=0, b=0), height=height, paper_bgcolor='rgba(0,0,0,0)', showlegend=False,
+        hoverlabel=dict(font=dict(family=FONT, color=T['ink']), bgcolor=T['paper-3'], bordercolor=T['rule-2']))
+    return fig
