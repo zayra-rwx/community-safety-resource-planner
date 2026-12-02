@@ -349,9 +349,13 @@ min_active = clamped or 1
 # ------------------------------------------------------------------ scopes
 E = adapters.eligible_scope(universe, filters.districts, min_active) if dates_ok else universe.iloc[:0]
 # Streetlight context per district, for the table's "No light" column and sort; never enters the score.
-no_light = session_memo('no_light', (signature, astuple(filters), tuple(E['RPT Dist No'])),
-                        lambda: lights_view.no_light_counts(
-                            adapters.mapped_records(d, filters, tuple(E['RPT Dist No'])), lights)) if len(E) else None
+def _lights_scope():
+    mapped = adapters.mapped_records(d, filters, tuple(E['RPT Dist No']))
+    return lights_view.no_light_counts(mapped, lights), lights_view.offense_summary(mapped, lights)
+
+
+no_light, city_lights = (session_memo('no_light', (signature, astuple(filters), tuple(E['RPT Dist No'])),
+                                      _lights_scope) if len(E) else (None, None))
 E = E.assign(**{lights_view.NO_LIGHT_COLUMN: E['RPT Dist No'].astype(str).map(no_light) if no_light is not None
                 and not no_light.empty else float('nan')})
 e_ids = list(E.sort_values('Rank')['RPT Dist No'])
@@ -386,13 +390,22 @@ k = adapters.kpi_summary(E)
 with hero:
     h1, h2, h3, h4 = st.columns(4, gap='medium')
     h1.metric('Nighttime reported offenses', fmt_int(k['nighttime']))
-    h2.metric('Reporting districts', fmt_int(k['districts']))
-    h3.metric('Mean district persistence', charts.percent(k['mean_persistence']),
-              help='Persistence = share of months with at least one nighttime reported offense. This is the '
-                   'average across these districts, each counted equally.')
-    h4.metric('Valid mapped nighttime offenses', fmt_int(k['mapped']),
-              help=f"Mapped coverage: {charts.percent(k['coverage'])}")
-    st.caption(f'{period}. Totals cover all {len(E):,} eligible districts.',
+    top_n = st.session_state['top_n']
+    head = adapters.headline(E, top_n)
+    shown_label = 'All listed districts' if top_n == 'All' else f'Top {head["top"]:,} districts\' share'
+    h2.metric(shown_label, charts.percent(head['top_share']),
+              help=f'Share of the nighttime reported offenses above that falls in the districts the table shows '
+                   f'(set by Show). Mean district persistence: {charts.percent(k["mean_persistence"])}.')
+    h3.metric('No listed streetlight within 150 ft',
+              charts.percent(city_lights['no_light_share']) if city_lights else 'N/A',
+              help='Share of mapped nighttime reported offenses with no streetlight on the city STLIGHT list within '
+                   f'{RADIUS_FT} ft. Context only: the list covers city poles, not whether they work, and it never '
+                   'enters the score.' + ('' if city_lights else ' Streetlight data is unavailable.'))
+    h4.metric(f"Districts with offenses every month, of {k['districts']:,}", fmt_int(head['every_month']),
+              help='Districts with at least one nighttime reported offense in every eligible month. So many share '
+                   'a perfect record that persistence barely separates the busiest districts.')
+    st.caption(f'{period}. Totals cover all {len(E):,} eligible districts. Valid mapped nighttime offenses: '
+               f"{fmt_int(k['mapped'])} ({charts.percent(k['coverage'])}).",
                help=f'{settings.ELIGIBLE_HELP} Districts must be active in at least {min_active} month(s). The '
                     f"table limit doesn't change the totals. Mapped coverage: {charts.percent(k['coverage'])}.")
 with city:

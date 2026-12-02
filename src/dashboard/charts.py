@@ -4,6 +4,8 @@ Each builder returns ``None`` for empty input so the UI can show an empty state.
 Identity never relies on color alone: multi-series lines also vary marker
 symbol and dash, and carry a legend.
 """
+import textwrap
+
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -52,6 +54,9 @@ def monthly_line(monthly, title, period, names=None, partial=()):
                      else 'M3', tickformat='%b %Y')
     fig = _layout(fig, title, period, 'Nighttime reported offenses (count)')
     fig.update_layout(showlegend=len(districts) > 1)
+    if len(districts) > 1:  # legend below the month axis title, not on top of it
+        fig.update_layout(legend=dict(orientation='h', yanchor='top', y=-0.3, x=0),
+                          margin=dict(b=40 + 22 * ((len(districts) + 1) // 2)), height=380 + 22 * len(districts))
     _mark_partial(fig, partial)
     return fig
 
@@ -67,14 +72,16 @@ def composition_bar(top, label_column, title, period):
               + (f'<br>Sum of {n:,} smaller categories' if r else ''))
              for lbl, c, s, r, n in zip(rows[label_column], rows['nighttime_offenses'], rows['share'],
                                         rows['is_remainder'], rows['remaining_categories'])]
-    fig = go.Figure(go.Bar(x=rows['nighttime_offenses'], y=rows[label_column], orientation='h',
+    # Long offense descriptions wrap onto two or three lines instead of being cut off at the left edge.
+    wrapped = ['<br>'.join(textwrap.wrap(str(v), 30)) or str(v) for v in rows[label_column]]
+    fig = go.Figure(go.Bar(x=rows['nighttime_offenses'], y=wrapped, orientation='h',
                            marker=dict(color=colors), text=text, textposition='outside', cliponaxis=False,
                            hovertext=hover, hoverinfo='text'))
-    fig.update_xaxes(title_text='Nighttime reported offenses (count)', tickformat=',d',
+    fig.update_xaxes(title_text='Nighttime offenses (count)', tickformat=',d',
                      range=[0, max(rows['nighttime_offenses'].max(), 1) * 1.18])
     fig.update_yaxes(automargin=True)
     fig.update_layout(title=dict(text=f'{title}<br><sup>{period}</sup>', x=0, font=dict(size=15)),
-                      height=110 + 32 * len(rows), margin=dict(l=10, r=60, t=70, b=10), showlegend=False,
+                      height=110 + 30 * sum(w.count('<br>') + 1 for w in wrapped), margin=dict(l=10, r=60, t=70, b=10), showlegend=False,
                       barcornerradius=4, bargap=0.28)
     return chart_theme(fig)
 
@@ -85,9 +92,8 @@ def comparison_panels(table, period, names=None):
         return None
     labels = [f"{(names or {}).get(d, d)} (rank {r:,})" for d, r in zip(table['RPT Dist No'], table['Rank'])]
     eligible = int(table['Eligible months'].iloc[0])
-    fig = make_subplots(rows=1, cols=2, shared_yaxes=True, horizontal_spacing=0.08,
-                        subplot_titles=('Nighttime reported offenses (count)',
-                                        f'Active months (of {eligible} eligible)'))
+    fig = make_subplots(rows=1, cols=2, shared_yaxes=True, horizontal_spacing=0.14,
+                        subplot_titles=('Nighttime offenses', f'Active months (of {eligible})'))
     fig.add_trace(go.Bar(x=table['Nighttime reported offenses'], y=labels, orientation='h', marker_color=SINGLE,
                          text=[f'{v:,}' for v in table['Nighttime reported offenses']], textposition='outside',
                          cliponaxis=False, hovertemplate='%{y}<br>%{x:,d} nighttime reported offenses<extra></extra>'),
