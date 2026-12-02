@@ -137,9 +137,10 @@ def fmt_int(v):
 def table_config():
     return {
         'Rank': st.column_config.NumberColumn('Rank', format='localized', width=56, help='Original rank among all districts after non-district filters.'),
-        'RPT Dist No': st.column_config.TextColumn('Reporting district', width=228),
+        'RPT Dist No': st.column_config.TextColumn('Reporting district', width=284),
         'AREA NAME': st.column_config.TextColumn('Area', width=88),
-        'Priority score': st.column_config.NumberColumn('Score', format='%.2f', width=62, help=settings.SCORE_FORMULA),
+        'Priority score': st.column_config.NumberColumn('Score', format='%.0f', width=56, help=settings.SCORE_FORMULA
+                                                       + '. Shown rounded; downloads keep full precision.'),
         'Nighttime reported offenses': st.column_config.NumberColumn('Nighttime', format='localized', width=78, help='Nighttime reported offenses'),
         'Active months': st.column_config.NumberColumn('Months', format='localized', width=64, help='Months (out of the eligible months in the period) with at least one nighttime reported offense. This is what persistence measures.'),
         'Eligible months': st.column_config.NumberColumn('Eligible', format='localized', width=64, help='Eligible months: calendar months in the selected period'),
@@ -147,7 +148,7 @@ def table_config():
         'Average monthly nighttime offenses': st.column_config.NumberColumn('Avg/mo', format='%.2f', width=64, help='Average monthly nighttime offenses'),
         'Recent nighttime offenses': st.column_config.NumberColumn('Recent', format='localized', width=60, help='Recent nighttime offenses: latest up to three complete months'),
         'Valid mapped nighttime offenses': st.column_config.NumberColumn('Mapped', format='localized', width=64, help='Valid mapped nighttime offenses'),
-        'Trend': st.column_config.LineChartColumn('Monthly trend', width=110, y_min=0,
+        'Trend': st.column_config.LineChartColumn('Trend', width=96, y_min=0,
                                                  help='Nighttime reported offenses per month in the period; the '
                                                       'last month may be partial.'),
         'Frequency percentile': st.column_config.NumberColumn(format='%.4f'),
@@ -265,8 +266,7 @@ init_state(bounds)
 
 data_through = pd.Timestamp(meta['data_through']) if meta['data_through'] else None
 style.facts(([('Data through', f'{data_through:%B %d, %Y}')] if data_through else [])
-            + [('Loaded file', f"{meta['processed_file'].rsplit('/', 1)[-1]} ({meta['rows']:,} rows)"),
-               ('Nighttime is', '18:00 to 05:59, midnight included')])
+            + [('Nighttime is', '18:00 to 05:59, midnight included')])
 
 # ------------------------------------------------------------------ sidebar filters
 sb = st.sidebar
@@ -336,10 +336,10 @@ sb.subheader('Recurrence')
 clamped = adapters.clamp_min_active(st.session_state['min_active'], month_count)
 if clamped is not None:
     st.session_state['min_active'] = clamped
-    sb.number_input('Minimum active months', min_value=1, max_value=month_count, step=1, key='min_active',
+    sb.number_input('Show districts with offenses in at least this many months', min_value=1, max_value=month_count, step=1, key='min_active',
                     help='Hide districts active in fewer months. This never changes scores or ranks.')
 else:
-    sb.number_input('Minimum active months', value=1, disabled=True, key='_min_active_disabled')
+    sb.number_input('Show districts with offenses in at least this many months', value=1, disabled=True, key='_min_active_disabled')
     sb.caption('Disabled: the selected period has no eligible months.')
 min_active = clamped or 1
 
@@ -405,7 +405,7 @@ with tabs[0]:
     top_n = st.session_state['top_n']
     T = adapters.overview_rows(E, top_n, st.session_state['sort'])
     st.session_state['_t_order'] = list(T['RPT Dist No'])
-    table_col, map_col = st.columns([1.3, 1], gap='medium')
+    table_col, map_col = st.columns([1.55, 1], gap='medium')
 
     with table_col:
         shown = 'all' if top_n == 'All' else f'top {top_n}'
@@ -414,7 +414,8 @@ with tabs[0]:
                      'zeros are handled" in Methods and Data Quality.' if zero_night else '')
         st.caption(f'Showing {shown} of {len(E):,} eligible. Score out of 100: up to {100 * FREQUENCY_WEIGHT:.0f} '
                    f'points for how many nighttime offenses were reported, up to {100 * PERSISTENCE_WEIGHT:.0f} for '
-                   'how many months had any. Highest score ranks first. Click a district to select it.',
+                   'how many months had any. Scores are rounded: districts a point or less apart are close to tied, and the '
+                   'order between them follows nighttime volume. Click a district to select it.',
                    help=f'Rank compares all {len(universe):,} districts after non-district filters. Recent period: '
                         f'{recent_text}. {settings.DISTRICT_CODE_SHORT}{zero_note}')
         controls = st.columns([2, 1], vertical_alignment='bottom')
@@ -481,8 +482,9 @@ with tabs[0]:
             f'nighttime offenses were reported) and up to **{100 * PERSISTENCE_WEIGHT:.0f} points for persistence** '
             '(how many months had any nighttime offense). Points are given by rank among all districts: the busiest '
             'district gets all 60 volume points. Many districts had offenses every month, so they tie for the top '
-            'persistence rank and share it; a perfect record earns about 28 of the 40. District Evidence shows the '
-            'breakdown for one district.')
+            'persistence rank and share it; a perfect record earns about 28 of the 40. So among the busiest districts '
+            'persistence adds nearly the same points to each, and their order is set almost entirely by nighttime '
+            'volume. District Evidence shows the breakdown for one district.')
         if not T.empty:
             parts = T.apply(adapters.score_parts, axis=1, result_type='expand')
             breakdown = display_frame(T, ['Rank', 'RPT Dist No', 'Priority score']).assign(
@@ -651,6 +653,7 @@ with tabs[3]:
                'nighttime reported offenses (score 0, not listed).')
     st.markdown('#### What reporting-district codes mean')
     st.markdown(settings.DISTRICT_CODE_HELP)
+    st.caption(f"Loaded file: {meta['processed_file'].rsplit('/', 1)[-1]} ({meta['rows']:,} rows).")
     st.markdown('#### Mapped coverage in the current selection')
     k = adapters.kpi_summary(E)
     st.markdown(f"{fmt_int(k['mapped'])} of {fmt_int(k['nighttime'])} nighttime reported offenses in the "

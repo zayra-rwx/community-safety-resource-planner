@@ -115,6 +115,9 @@ ZERO_RULES = [
 ]
 
 LIMITATIONS = [
+    'The priority score separates the busiest districts mainly by nighttime volume: most of them had offenses '
+    'every month, so they share the top persistence rank and earn nearly the same persistence points. Scores '
+    'a point or less apart should be read as close to tied.',
     'Reported offenses are not the same as actual incidents; some offenses are never reported.',
     'Historical date anomalies (records back to 1800), reporting-system changes and reporting delays '
     'limit comparisons; the newest month may be partial and complete months may still receive late reports.',
