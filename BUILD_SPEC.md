@@ -159,6 +159,15 @@ Preserve these existing decisions:
 
 ### Streetlight integration: future extension only
 
+**Phase 5 status (implemented):** the extension below now runs on the City of LA
+STLIGHT dataset (`twzm-wihy`). It validates unique `SLID` and point geometry, keeps
+the raw file, and measures nearest-light distance and lights within 150 ft. These
+appear only in District Evidence, Compare Districts and the map layer, and never in
+the score. One deviation: distances use a local planar projection in US survey feet
+instead of EPSG:2229, which avoids a GIS dependency (error under 1 ft at 150 ft;
+tested). See `docs/technical-notes.md` → Streetlight data. The MVP text below is
+kept as the original record.
+
 No approved streetlight GIS input or proximity implementation exists. The MVP
 has no streetlight layer, status selector, nearest-light distance, nearby-light
 count or lighting-condition claim. It must function without these capabilities

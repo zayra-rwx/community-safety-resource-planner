@@ -41,6 +41,79 @@ Cleaning regenerates the Parquet, data-quality JSON and dictionary; validation
 regenerates aggregate example outputs and reconciliation results. The decision
 log is maintained documentation, not overwritten by cleaning.
 
+## Monthly data refresh
+
+The values above describe the original approved source (2026-10-04 download). The
+approved source's identity now lives in `data/source_manifest.json`, which
+`src/config.py` reads, so `verify_source` and the dashboard's hash check follow it.
+
+`.github/workflows/monthly-data-refresh.yml` runs on the 1st of each month at 14:00
+UTC (and from the Actions tab via "Run workflow", with an optional force switch). It
+runs `python -m src.refresh`, which:
+
+1. Skips if the portal's `rowsUpdatedAt` for `k7nn-b2ep` hasn't changed, or if the
+   downloaded file is byte-identical to the approved source.
+2. Pre-checks the download: the same 31 columns, and at least 98% of the previous
+   row count.
+3. Writes the new identity to the manifest, then runs `src.clean_data` and
+   `src.validate_phase2` unchanged, plus `src.dashboard.check_load`, the app's own
+   startup check. The first real refresh (Dec 1 file) passed cleaning and validation
+   but failed this check: dates in the new format were stored at a different time
+   precision, so the app would have refused to load. `parse_dates` now pins the
+   original precision, and a test covers it.
+4. Drift checks against the previous run: data must not end earlier, at most 0.1%
+   unparseable dates, district count within ±2%, mapped coverage at least 99%, and
+   nighttime offenses over the previous window within ±3% (late reports allowed).
+5. Rewrites the README's data-scope numbers (between the `data-scope` markers) and
+   writes `reports/refresh/latest.md`, including whether the city's streetlight
+   dataset (`twzm-wihy`) has a newer version. Streetlight data is only checked, not
+   downloaded.
+
+Any failure restores every file it touched and exits nonzero, so nothing is
+committed. If everything passes, the workflow runs `pytest`, which includes the
+Streamlit `AppTest` load of `app.py`. It then commits to a `data-refresh/<date>`
+branch, opens a pull request with the summary as its body, and merges it.
+Streamlit Cloud redeploys from `main`. To roll back, revert that merge commit.
+
+The portal's CSV export now writes dates as `05/15/2025 02:23:02 PM` instead of the
+original `2025 May 15 02:23:02 PM`. `clean_data.parse_dates` accepts both, trying the
+original format first, so the 2026-10-04 file cleans exactly as before.
+
+Run it locally with `python -m src.refresh` (downloads about 180 MB), or with
+`--csv <path>` to test a file you already have.
+
+## Streetlight data
+
+Implements the BUILD_SPEC section 5 extension.
+
+- **Source:** City of Los Angeles STLIGHT, `data.lacity.org` dataset `twzm-wihy`,
+  Bureau of Street Lighting, CC0. Imported 2026-12-01 (portal update 2026-11-05):
+  222,137 lights, all kept. Every `SLID` is unique, every `POINT (lon lat)` parses,
+  and none fall outside the coordinate box. Statuses: AsBuilt 210,504, Energized
+  9,665, Not BSL Maintained 1,967, blank 1. All are included; the file has no
+  outage or brightness field.
+- **Build:** `python -m src.streetlights --download` (or `--csv <file>`) writes
+  `data/processed/streetlights.parquet`, `data/processed/offense_streetlight.parquet`
+  and `reports/streetlights/quality.json`. The raw CSV stays in `data/raw/`
+  (ignored by Git). The monthly refresh runs `--offenses-only` so distances follow
+  each new NIBRS month; a newer streetlight file is only flagged in its summary.
+- **Measures:** for each offense with valid coordinates, the nearest-light distance
+  and the count of lights within 150 ft (inclusive), from a `scipy` KD-tree.
+  District Evidence and Compare Districts summarize the selected mapped nighttime
+  offenses: share with no listed light within 150 ft and median distance. The
+  District Evidence map can show the lights as a grey layer.
+- **Distance method:** BUILD_SPEC names EPSG:2229. To avoid a GIS dependency we use
+  a local planar projection in US survey feet centred on 34.05, -118.25. Its scale
+  error across the city is under 0.4% (under 1 ft at 150 ft).
+  `tests/test_streetlights.py` checks it against great-circle distance at four
+  points across the city, and checks the committed results against a brute-force
+  great-circle search over all lights (agreement within 0.2 ft).
+- **Isolation:** if the streetlight files are missing or invalid, the app shows an
+  "unavailable" note and everything else works. A test confirms the ranked table
+  is identical with and without streetlight data.
+- **Limits:** offense points are LAPD hundred-block locations, so distances describe
+  the recorded block, not the exact spot.
+
 ## Canonical definitions
 
 - One record represents one NIBRS offense. Count distinct nonmissing
@@ -83,10 +156,10 @@ log is maintained documentation, not overwritten by cleaning.
   categorical filtering. Zero-offense months remain eligible. Partial start/end
   months are excluded. Return period labels; no complete months means zero and
   no period. The default recent period is June 1–August 31, 2026.
-- Streetlight proximity, when an approved file is supplied, means nearest mapped
-  light distance and number of mapped lights within **150 feet**, projected to
-  **EPSG:2229 (US feet)**. No approved GIS input exists here; proximity is
-  unavailable and is not implemented or included in scoring.
+- Streetlight proximity means, for each offense with valid coordinates, the
+  distance to the nearest listed light and the number of distinct listed lights
+  within **150 feet** (inclusive). It is context only and is not included in
+  scoring. See "Streetlight data" below.
 
 ## Reusable backend
 
@@ -129,9 +202,9 @@ date anomalies, approximate locations, missing data, and midnight source convent
 limit interpretation. The newest month may be incomplete; complete calendar months
 can still have reporting delays. The coordinate box does not establish jurisdiction.
 Multiple area labels in a district are shown together rather than silently choosing
-one. No verified district population denominator or approved streetlight asset file
-is available. Spatial calculations and tests await that file. No causal effect,
-danger prediction or enforcement recommendation is inferred.
+one. No verified district population denominator is available. Streetlights are
+listed assets only (no outage or brightness data). No causal effect, danger
+prediction or enforcement recommendation is inferred.
 
 ## Historical notebook workflow (preserved)
 

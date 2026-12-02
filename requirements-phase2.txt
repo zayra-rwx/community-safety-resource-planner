@@ -2,3 +2,5 @@
 pandas==3.0.6
 pyarrow==23.0.1
 pytest==9.0.2
+# Streetlight proximity (nearest-light search in src/streetlights.py)
+scipy==1.17.1

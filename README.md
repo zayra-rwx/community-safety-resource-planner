@@ -17,20 +17,28 @@ reduce them.
 
 - **Source:** [LAPD NIBRS Offenses Dataset](https://data.lacity.org/Public-Safety/LAPD-NIBRS-Offenses-Dataset/k7nn-b2ep)
   from the City of Los Angeles open data portal.
-- **No random sample or row limit.** The app loads all 489,955 cleaned offense rows.
+<!-- data-scope:start -->
+- **No random sample or row limit.** The app loads all 524,994 cleaned offense rows.
 - **Date subset:** metrics use offenses that occurred from January 1, 2025 through
-  September 19, 2026 (380,091 rows). Older records stay in the file but never
+  November 14, 2026 (414,415 rows). Older records stay in the file but never
   enter the metrics or the app's date range.
-- **Default results:** 179,209 nighttime offenses (18:00 through 05:59) across 1,164
-  reporting districts. Of those offenses, 178,921 have valid map coordinates.
+- **Default results:** 195,294 nighttime offenses (18:00 through 05:59) across 1,164
+  reporting districts. Of those offenses, 194,993 have valid map coordinates.
+<!-- data-scope:end -->
+- **Monthly refresh:** on the 1st of each month a GitHub workflow downloads the newest
+  file, reruns cleaning and validation, and updates the app only if every check and
+  test passes. The numbers above update with it; see
+  [reports/refresh/latest.md](reports/refresh/latest.md) for the latest change.
 - **Map:** coordinates are rounded to 3 decimal places for display. Offenses without
   valid coordinates still count for their district but do not appear on the map.
 
 ## Current limitations
 
-- **No streetlight data.** No approved asset file was available, so rankings use
-  reported-offense frequency and persistence only, and the map shows approximate
-  offense locations, not lighting conditions.
+- **Streetlights are context, not condition.** Streetlight locations come from the
+  City of LA [STLIGHT dataset](https://data.lacity.org/d/twzm-wihy) (222,137 listed
+  lights). It has no outage, brightness or working/not-working field. Distances are
+  measured from LAPD hundred-block points, and streetlight measures never enter
+  the priority score; rankings use reported-offense frequency and persistence only.
 - Reported offenses are not all actual offenses, and recent months can still receive
   late reports. The newest month is partial.
 - No verified district population exists, so no population-adjusted rates are shown.
@@ -63,9 +71,15 @@ and `reports/phase2/data_dictionary.csv`. The raw CSV is not needed to run it.
 
 - **Priority Overview:** ranked districts, totals, an approximate offense map, and
   the worklist CSV and metadata downloads.
-- **District Evidence:** one district's monthly counts, persistence, and offense and
-  premise composition.
-- **Compare Districts:** 2 to 5 districts on the same evidence, with original ranks.
+- **District Evidence:** one district's monthly counts, persistence, offense and
+  premise composition, how many offenses have no listed streetlight within 150 ft,
+  a map of offenses with nearby streetlights, and **spots to check on site**: the
+  ~100 m areas with the most nighttime offenses and no listed streetlight within
+  150 ft, numbered on the map. Spots show their most common premise, because
+  airports, ports, freeways and private lots have their own lighting that the city
+  list does not include (LAX tops district 1494 for this reason).
+- **Compare Districts:** 2 to 5 districts on the same evidence, with original ranks
+  and the same streetlight figures.
 - **Methods and Data Quality:** limitations, how zeros are handled, definitions,
   the full-source audit and data provenance.
 
@@ -88,6 +102,16 @@ so import `RPT Dist No` as text to retain leading zeros.
 | `audits/<name>/`, `change-requests.md` | Individual Module 9 audits and the shared change requests |
 | `BUILD_SPEC.md`, `project-start.md`, `members.md` | Project specification, vision and team |
 | `docs/technical-notes.md` | Deployment, metric definitions, backend API and earlier workflow |
+
+## Agent in our workflow
+
+We use the `hallmark-streamlit` Claude Code skill, written by teammate Jiatong
+(Thomas) Yin ([github.com/jiatongy-svg/hallmark-streamlit](https://github.com/jiatongy-svg/hallmark-streamlit)),
+a Streamlit port of [Hallmark](https://github.com/Nutlope/hallmark) (Together AI, MIT).
+It lives in [.claude/skills/](.claude/skills/). Our PORTS instructions are in
+[PORTS.md](.claude/skills/hallmark-streamlit/PORTS.md), its audit of the dashboard in
+[docs/agent/hallmark-audit.md](docs/agent/hallmark-audit.md), and what we accepted or
+rejected in [docs/agent/agent-log.md](docs/agent/agent-log.md).
 
 ## Troubleshooting
 

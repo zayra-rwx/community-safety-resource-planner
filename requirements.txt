@@ -1,4 +1,6 @@
 # Streamlit Community Cloud installs from this file: dashboard + backend pins.
 -r requirements-phase3.txt
+# Listed here as well: Cloud reinstalls only when this file changes, not the files it includes.
+scipy==1.17.1
 # Notebook work
 jupyter

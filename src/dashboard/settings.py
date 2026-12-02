@@ -9,16 +9,13 @@ from ..config import (FREQUENCY_WEIGHT, LAT_BOUNDS, LON_BOUNDS, PERSISTENCE_WEIG
 APP_TITLE = 'Community Safety Resource Planner: Streetlight Assessment'
 APP_EYEBROW, APP_HEADLINE = APP_TITLE.split(': ')
 APP_VERSION = '0.3.0-mvp'
-HERO_QUESTION = 'Which districts get a lighting assessment first?'
-REGISTER_ROWS = 10  # rows of the worklist shown in the header register
 PURPOSE = ('Compare recurring nighttime reported-offense patterns across LAPD reporting '
            'districts to decide which districts should receive on-site lighting assessments first.')
 WARNING_TEXT = ('Reported-offense patterns and mapped streetlights identify places for further '
                 'assessment. They do not establish that lighting conditions caused offenses or that '
                 'additional lighting will reduce them.')
-STREETLIGHT_TEXT = ('Streetlight asset data was unavailable for this MVP. Rankings use reported-offense '
-                    'frequency and persistence; the map shows approximate offense locations, not '
-                    'measured lighting conditions.')
+STREETLIGHT_TEXT = ('Streetlights (City of LA STLIGHT) are shown as context in District Evidence and Compare. '
+                    'The data lists where lights are, not whether they work.')
 NIGHT_DEFINITION = ('Nighttime = recorded occurrence time 18:00 through 05:59 (valid HHMM only). '
                     'Recorded midnight (0000) is included and flagged separately.')
 
@@ -32,6 +29,9 @@ DISPLAY_COLUMNS = ['Rank', 'RPT Dist No', 'AREA NAME', 'Priority score', 'Nightt
                    'Active months', 'Eligible months', 'Persistence rate',
                    'Average monthly nighttime offenses', 'Recent nighttime offenses',
                    'Valid mapped nighttime offenses']
+# Shown by default (hallmark-streamlit audit A3); "Show all columns" switches to DISPLAY_COLUMNS.
+# Months active (out of the eligible months) reads more plainly than a persistence percentage.
+COMPACT_COLUMNS = ['Rank', 'RPT Dist No', 'Priority score', 'Nighttime reported offenses', 'Active months']
 RANKED_COLUMNS = DISPLAY_COLUMNS + ['Frequency percentile', 'Persistence percentile',
                                     'Recent period start', 'Recent period end']
 COLUMN_LABELS = {'RPT Dist No': 'Reporting district', 'AREA NAME': 'Area'}
@@ -117,15 +117,18 @@ LIMITATIONS = [
     'Reported offenses are not the same as actual incidents; some offenses are never reported.',
     'Historical date anomalies (records back to 1800), reporting-system changes and reporting delays '
     'limit comparisons; the newest month may be partial and complete months may still receive late reports.',
+    'The data refreshes on the 1st of each month when LAPD has published a newer file and every check '
+    'passes, so counts and ranks can shift between months as new and late reports arrive.',
     'Locations are approximate source values. The coordinate box is only a broad screen, not a '
-    'jurisdiction or geocoding check; some "valid" points may lie far from their district (team audit '
-    'AUDIT-ZAYRA-01, open).',
+    'jurisdiction or geocoding check; some "valid" points may lie far from their district (known issue, '
+    'documented in the team audit).',
     'Some reporting-district keys are two-digit area-level codes (01-21) with little or no mapped '
-    'location; they are ranked as recorded (team audit AUDIT-ZAYRA-02, open).',
+    'location; they are ranked as recorded (known issue, documented in the team audit).',
     'Recorded midnight (0000) may reflect a source convention for unknown times; it is kept as recorded '
     'and flagged, not inferred.',
-    'Streetlight asset data is unavailable: no lighting condition, streetlight location or proximity is '
-    'shown or used.',
+    'Streetlights are listed assets from the city STLIGHT file: no outage, brightness or condition data exists, '
+    'and distances are from hundred-block offense locations. Streetlight measures are context only and never '
+    'enter the priority score.',
     'No verified reporting-district population denominator exists, so no population-adjusted rates are shown.',
     'Rankings support assessment prioritization only. They are not predictions, danger labels or '
     'enforcement recommendations.',

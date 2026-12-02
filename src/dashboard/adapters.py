@@ -13,6 +13,7 @@ from dataclasses import replace
 import pandas as pd
 
 from ..analysis import (category_summary, compare_districts, eligible_months, monthly_counts, nighttime_offenses, ranked_districts, recent_period)
+from ..config import FREQUENCY_WEIGHT, PERSISTENCE_WEIGHT
 from . import settings
 
 
@@ -198,6 +199,38 @@ def evidence(d, filters, district, universe):
     )
 
 
+def score_parts(row):
+    """Split a returned priority score into its two weighted parts (display only; never rescored).
+
+    volume + persistence equals the backend's Priority score, except that a district with zero
+    nighttime offenses scores 0 by rule, so both parts are 0 there.
+    """
+    if int(row['Nighttime reported offenses']) == 0:
+        volume = persistence = 0.0
+    else:
+        volume = 100 * FREQUENCY_WEIGHT * float(row['Frequency percentile'])
+        persistence = 100 * PERSISTENCE_WEIGHT * float(row['Persistence percentile'])
+    return dict(volume=volume, volume_max=100 * FREQUENCY_WEIGHT, persistence=persistence,
+                persistence_max=100 * PERSISTENCE_WEIGHT, score=float(row['Priority score']),
+                frequency_pct=float(row['Frequency percentile']), persistence_pct=float(row['Persistence percentile']))
+
+
+def score_sentence(row):
+    """Plain-language reading of score_parts for one district."""
+    p = score_parts(row)
+    if p['score'] == 0:
+        return 'Score 0: no nighttime reported offenses in this selection, so the district is not prioritized.'
+    active, eligible = int(row['Active months']), int(row['Eligible months'])
+    text = (f"**Score {p['score']:.1f}** = **{p['volume']:.1f}** of {p['volume_max']:.0f} points for nighttime "
+            f"volume (percentile {p['frequency_pct']:.0%}; 100% is the busiest) + **{p['persistence']:.1f}** of "
+            f"{p['persistence_max']:.0f} points for persistence (percentile {p['persistence_pct']:.0%}; active "
+            f"{active} of {eligible} months).")
+    if active == eligible and p['persistence_pct'] < 0.99:
+        text += (' Many districts are also active every month and they share the top persistence rank, so a '
+                 'perfect record earns only part of the 40 points.')
+    return text
+
+
 def evidence_sentence(row, period, label=None):
     """Deterministic, non-causal summary sentence built from returned values."""
     count = int(row['Nighttime reported offenses'])
@@ -220,13 +253,6 @@ def comparison(d, filters, chosen, eligible):
     if outside:
         raise ValueError('Comparison districts must come from the eligible display scope.')
     return compare_districts(d, chosen, filters)
-
-
-def worklist_monthly(d, filters, district_ids):
-    """Monthly nighttime counts, zero months included, for the register's sparklines (backend call)."""
-    if not district_ids:
-        return pd.DataFrame(columns=['RPT Dist No', 'offense_month', 'nighttime_offenses'])
-    return monthly_counts(d, replace(filters, districts=tuple(district_ids)))
 
 
 # ---------------------------------------------------------------- map

@@ -10,16 +10,21 @@ def test_labels_appear_across_page_but_not_in_map_hover():
     assert not at.exception
     table = at.dataframe[0].value
     assert table['RPT Dist No'].str.contains(' · ').all()
-    assert table['RPT Dist No'].iloc[0] == '0182 · Central · near S Flower St'
+    # Read the top district from the app so the monthly data refresh doesn't break this test.
+    # With the 2026-10-04 source this is '0182 · Central · near S Flower St'.
+    label = table['RPT Dist No'].iloc[0]
+    code, _area, near = label.split(' · ')
+    street = near.removeprefix('near ')
+    assert near.startswith('near ') and street
 
-    at.selectbox(key='evidence_select').select('0182').run()
+    at.selectbox(key='evidence_select').select(code).run()
     assert not at.exception
-    assert any('0182 · Central · near S Flower St had' in m.value for m in at.markdown)
+    assert any(f'{label} had' in m.value for m in at.markdown)
     charts = [c.proto.spec for c in at.get('plotly_chart')]
-    assert any('near S Flower St' in spec for spec in charts)
+    assert any(f'near {street}' in spec for spec in charts)
     for spec in charts:
         if '"scattermap"' in spec:  # the street may be in the title, never in cell data
-            assert '"customdata":[["' not in spec or 'Flower' not in spec.split('"customdata"')[1].split(']]')[0]
+            assert '"customdata":[["' not in spec or street not in spec.split('"customdata"')[1].split(']]')[0]
 
 
 def test_all_and_none_stay_distinct_with_hidden_value_box():
