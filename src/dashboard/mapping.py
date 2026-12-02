@@ -152,8 +152,8 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
                  domain=dict(x=[0, 0.9], y=[0, 1])),
         margin=dict(l=0, r=0, t=40 if title else 4, b=0), height=height, uirevision=ui_key,
         legend=dict(orientation='v', x=0.01, y=0.99, xanchor='left', yanchor='top', bgcolor=T['paper-3'],
-                    bordercolor=T['rule-2'], borderwidth=1, font=dict(size=14, color=T['ink']), itemclick='toggle', itemsizing='constant',
-                    itemdoubleclick='toggleothers', title=dict(text='Layers (click to show or hide)', font=dict(size=13, color=T['muted']))),
+                    bordercolor=T['rule-2'], borderwidth=1, font=dict(size=12, color=T['ink']), itemclick='toggle', itemsizing='constant',
+                    itemdoubleclick='toggleothers', title=dict(text='Layers (click to show or hide)', font=dict(size=11, color=T['muted']))),
         font=dict(family=FONT, size=13, color=T['ink-2']), title_font=dict(family=FONT, color=T['ink'], size=17),
         paper_bgcolor='rgba(0,0,0,0)',
         hoverlabel=dict(font=dict(family=FONT, color=T['ink']), bgcolor=T['paper-3'], bordercolor=T['rule-2']))

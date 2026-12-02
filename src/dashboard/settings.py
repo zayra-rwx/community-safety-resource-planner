@@ -59,6 +59,7 @@ SORT_OPTIONS = {
     'Persistence rate, high to low': ('Persistence rate', False),
     'Recent nighttime offenses, high to low': ('Recent nighttime offenses', False),
     'Valid mapped nighttime offenses, high to low': ('Valid mapped nighttime offenses', False),
+    'Offenses with no listed streetlight within 150 ft, high to low': ('Offenses with no listed light', False),
     'Reporting district, ascending': ('RPT Dist No', True),
 }
 DEFAULT_SORT = 'Original rank (default)'

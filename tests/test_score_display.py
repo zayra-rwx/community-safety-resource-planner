@@ -51,10 +51,12 @@ def evidence_app():
 
 def test_overview_table_is_compact_until_all_columns_is_on():
     at = AppTest.from_file(APP, default_timeout=300).run()
-    def shown():  # the on-screen trend column is display only; the data columns must still match
+    extra = ['Trend', 'Offenses with no listed light']  # display-only context columns
+
+    def shown():  # the data columns must still match
         columns = list(at.dataframe[0].value.columns)
-        assert 'Trend' in columns
-        return [c for c in columns if c != 'Trend']
+        assert all(c in columns for c in extra)
+        return [c for c in columns if c not in extra]
     assert shown() == settings.COMPACT_COLUMNS
     at.toggle(key='show_all_columns').set_value(True).run()
     assert not at.exception

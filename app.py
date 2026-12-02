@@ -136,19 +136,22 @@ def fmt_int(v):
 
 def table_config():
     return {
-        'Rank': st.column_config.NumberColumn('Rank', format='localized', width=56, help='Original rank among all districts after non-district filters.'),
-        'RPT Dist No': st.column_config.TextColumn('Reporting district', width=284),
+        'Rank': st.column_config.NumberColumn('Rank', format='localized', width=44, help='Original rank among all districts after non-district filters.'),
+        'RPT Dist No': st.column_config.TextColumn('Reporting district', width=270),
         'AREA NAME': st.column_config.TextColumn('Area', width=88),
-        'Priority score': st.column_config.NumberColumn('Score', format='%.0f', width=56, help=settings.SCORE_FORMULA
-                                                       + '. Shown rounded; downloads keep full precision.'),
-        'Nighttime reported offenses': st.column_config.NumberColumn('Nighttime', format='localized', width=78, help='Nighttime reported offenses'),
-        'Active months': st.column_config.NumberColumn('Months', format='localized', width=64, help='Months (out of the eligible months in the period) with at least one nighttime reported offense. This is what persistence measures.'),
+        'Priority score': st.column_config.NumberColumn('Score', format='%.2f', width=58, help=settings.SCORE_FORMULA),
+        'Nighttime reported offenses': st.column_config.NumberColumn('Nighttime', format='localized', width=74, help='Nighttime reported offenses'),
+        'Active months': st.column_config.NumberColumn('Months', format='localized', width=56, help='Months (out of the eligible months in the period) with at least one nighttime reported offense. This is what persistence measures.'),
         'Eligible months': st.column_config.NumberColumn('Eligible', format='localized', width=64, help='Eligible months: calendar months in the selected period'),
         'Persistence rate': st.column_config.NumberColumn('Persist.', format='percent', width=68, help='Persistence rate: active months / eligible months'),
         'Average monthly nighttime offenses': st.column_config.NumberColumn('Avg/mo', format='%.2f', width=64, help='Average monthly nighttime offenses'),
         'Recent nighttime offenses': st.column_config.NumberColumn('Recent', format='localized', width=60, help='Recent nighttime offenses: latest up to three complete months'),
         'Valid mapped nighttime offenses': st.column_config.NumberColumn('Mapped', format='localized', width=64, help='Valid mapped nighttime offenses'),
-        'Trend': st.column_config.LineChartColumn('Trend', width=96, y_min=0,
+        lights_view.NO_LIGHT_COLUMN: st.column_config.NumberColumn(
+            'No light', format='localized', width=62,
+            help=f'Mapped nighttime offenses with no listed streetlight within {RADIUS_FT} ft (city STLIGHT list). '
+                 'Context only: not part of the score, and not proof that a place is unlit.'),
+        'Trend': st.column_config.LineChartColumn('Trend', width=64, y_min=0,
                                                  help='Nighttime reported offenses per month in the period; the '
                                                       'last month may be partial.'),
         'Frequency percentile': st.column_config.NumberColumn(format='%.4f'),
@@ -345,6 +348,12 @@ min_active = clamped or 1
 
 # ------------------------------------------------------------------ scopes
 E = adapters.eligible_scope(universe, filters.districts, min_active) if dates_ok else universe.iloc[:0]
+# Streetlight context per district, for the table's "No light" column and sort; never enters the score.
+no_light = session_memo('no_light', (signature, astuple(filters), tuple(E['RPT Dist No'])),
+                        lambda: lights_view.no_light_counts(
+                            adapters.mapped_records(d, filters, tuple(E['RPT Dist No'])), lights)) if len(E) else None
+E = E.assign(**{lights_view.NO_LIGHT_COLUMN: E['RPT Dist No'].astype(str).map(no_light) if no_light is not None
+                and not no_light.empty else float('nan')})
 e_ids = list(E.sort_values('Rank')['RPT Dist No'])
 names = adapters.district_names(E, streets=streets)  # '0182 · Central · near S Flower St'
 ranked_names = adapters.district_names(E, with_rank=True, streets=streets)  # same label plus '(rank 1)'
@@ -405,7 +414,7 @@ with tabs[0]:
     top_n = st.session_state['top_n']
     T = adapters.overview_rows(E, top_n, st.session_state['sort'])
     st.session_state['_t_order'] = list(T['RPT Dist No'])
-    table_col, map_col = st.columns([1.55, 1], gap='medium')
+    table_col, map_col = st.columns([2, 1], gap='medium')
 
     with table_col:
         shown = 'all' if top_n == 'All' else f'top {top_n}'
@@ -414,8 +423,8 @@ with tabs[0]:
                      'zeros are handled" in Methods and Data Quality.' if zero_night else '')
         st.caption(f'Showing {shown} of {len(E):,} eligible. Score out of 100: up to {100 * FREQUENCY_WEIGHT:.0f} '
                    f'points for how many nighttime offenses were reported, up to {100 * PERSISTENCE_WEIGHT:.0f} for '
-                   'how many months had any. Scores are rounded: districts a point or less apart are close to tied, and the '
-                   'order between them follows nighttime volume. Click a district to select it.',
+                   'how many months had any. Districts a point or less apart are close to tied, and the order between them '
+                   'follows nighttime volume. Click a district to select it.',
                    help=f'Rank compares all {len(universe):,} districts after non-district filters. Recent period: '
                         f'{recent_text}. {settings.DISTRICT_CODE_SHORT}{zero_note}')
         controls = st.columns([2, 1], vertical_alignment='bottom')
@@ -440,9 +449,16 @@ with tabs[0]:
             shown_frame = display_frame(T, columns)
             shown_frame.insert(shown_frame.columns.get_loc('Nighttime reported offenses') + 1, 'Trend',
                                [series.get(code, []) for code in T['RPT Dist No']])
+            shown_frame[lights_view.NO_LIGHT_COLUMN] = T[lights_view.NO_LIGHT_COLUMN].to_numpy()
             st.dataframe(shown_frame, hide_index=True, column_config=table_config(),
                          on_select=lambda: on_table_select(key), selection_mode='single-cell', key=key,
                          selection_default={'selection': {'cells': [(r, 'RPT Dist No') for r in rows]}})
+            if settings.SORT_OPTIONS[sort_label][0] == lights_view.NO_LIGHT_COLUMN:
+                st.caption('Sorted by offenses with no listed streetlight nearby. The city list covers Bureau of '
+                           'Street Lighting poles only: airports, ports, freeways and private lots can be lit but '
+                           'unlisted, so check the premise mix in District Evidence before reading a gap as dark.'
+                           + ('' if lights is not None else ' Streetlight data could not be loaded, so this '
+                              'column is blank and the order falls back to rank.'))
             actions = st.columns([1.3, 1, 1, 1], vertical_alignment='center')
             actions[2].download_button('Worklist CSV', export.worklist_csv(T), file_name='district_worklist.csv',
                                         mime='text/csv', width='stretch',

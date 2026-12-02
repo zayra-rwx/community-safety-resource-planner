@@ -174,7 +174,11 @@ def test_score_and_ranks_are_identical_without_streetlights(monkeypatch):
     monkeypatch.setattr(lights_view, 'load', lambda: None)
     at, without, _ = overview_and_evidence(code)
     st.cache_resource.clear()
-    pd.testing.assert_frame_equal(with_lights, without)
+    # The table's "No light" column is streetlight context and is blank without the data; scores and ranks are not.
+    context = [lights_view.NO_LIGHT_COLUMN]
+    pd.testing.assert_frame_equal(with_lights.drop(columns=context, errors='ignore'),
+                                  without.drop(columns=context, errors='ignore'))
+    assert without[lights_view.NO_LIGHT_COLUMN].isna().all()
     assert any('Streetlight data is unavailable' in i.value for i in at.info)
 
 
