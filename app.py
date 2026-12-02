@@ -347,8 +347,8 @@ with hero:
 with city:
     style.city_head('Where the nighttime reports fall',
                     'Every eligible district. In 2D each point is an area about 100 m across: zoom in to see where '
-                    'reports fall, zoom out to see where they gather. In 3D each column is about 1 km and the months '
-                    'can be played. Not measured lighting conditions.')
+                    'reports fall, zoom out to see where they gather. In 3D each column is about 1 km: drag, tilt '
+                    'and hover it. Not measured lighting conditions.')
     render_city(d, filters, e_ids, period)
     top = T.head(settings.REGISTER_ROWS)
     trend = session_memo('trend', (signature, astuple(filters), tuple(top['RPT Dist No'])),

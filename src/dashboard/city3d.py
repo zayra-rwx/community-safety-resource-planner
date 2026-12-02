@@ -1,11 +1,11 @@
 """The header's 3D city map: a self-contained deck.gl page rendered in a Streamlit component iframe.
 
-Columns of ~1 km rise when it opens and can be played month by month on one shared scale. Input is
-``mapping.monthly_cells`` output (rounded coordinates, a month and a count) and ``mapping.area_labels``, so no
-offense IDs, case numbers or precise locations reach the browser. Cells are pre-aggregated here, so the browser
-never re-aggregates and the play-through only animates heights. deck.gl draws the basemap from Esri's free Dark
-Gray Canvas raster tiles itself: MapLibre's vector basemap never finishes loading inside Streamlit's srcdoc
-iframe. The library loads from a CDN at a pinned version; if it cannot load, the page says so in place.
+Columns of ~1 km rise when it opens; drag, zoom, tilt and turn it, and hover a column for its count. Input is
+``mapping.monthly_cells`` output (rounded coordinates, a month and a count, summed here over the period) and
+``mapping.area_labels``, so no offense IDs, case numbers or precise locations reach the browser. deck.gl draws
+the basemap from Esri's free Dark Gray Canvas raster tiles itself: MapLibre's vector basemap never finishes
+loading inside Streamlit's srcdoc iframe. The library loads from a CDN at a pinned version; if it cannot load,
+the page says so in place.
 """
 import json
 from html import escape
@@ -26,12 +26,9 @@ def page(monthly, period, areas=None):
     """HTML for the component, or None when there is nothing to draw."""
     if monthly is None or monthly.empty:
         return None
-    grid = monthly.pivot_table(index=['lon', 'lat'], columns='month', values='offenses', aggfunc='sum', fill_value=0)
-    months = list(grid.columns)
-    cells = [[round(lon, 3), round(lat, 3), [int(v) for v in row]]
-             for (lon, lat), row in zip(grid.index, grid.to_numpy())]
+    totals = monthly.groupby(['lon', 'lat'], sort=False)['offenses'].sum()
     data = json.dumps({
-        'cells': cells, 'labels': [m.strftime('%b %Y') for m in months],
+        'cells': [[round(lon, 3), round(lat, 3), int(k)] for (lon, lat), k in totals.items()],
         'colors': [_rgb(c) for c in SEQUENTIAL],
         'center': [float(monthly['lon'].median()), float(monthly['lat'].median())],
         'areas': [] if areas is None else
@@ -49,89 +46,64 @@ _TEMPLATE = """<!doctype html>
 <script src="{deck}"></script>
 <style>
 /* hallmark-streamlit v0.1 · theme: midnight (by request) · shape: app screen · posture: committed · genre: atmospheric */
-/* critique: the basemap's own labels are CARTO's and cannot take the theme face; the area names and figures carry it. */
+/* critique: the basemap's own labels are Esri's and cannot take the theme face; the area names and figures carry it. */
 :root {{ --paper: {paper}; --paper-2: {paper_2}; --paper-3: {paper_3}; --ink: {ink}; --ink-2: {ink_2};
-  --muted: {muted}; --rule-2: {rule_2}; --accent: {accent}; --accent-ink: {accent_ink}; --focus: {focus};
+  --muted: {muted}; --rule-2: {rule_2}; --focus: {focus};
   --font: "Mona Sans", ui-sans-serif, system-ui, sans-serif; --ease: cubic-bezier(.16, 1, .3, 1); }}
 html, body {{ margin: 0; height: 100%; background: var(--paper-2); color: var(--ink); font-family: var(--font);
   overflow: clip; overflow-x: clip; }}
-#map {{ position: absolute; inset: 0; z-index: 0; }}
-.figure, .controls, .hint, .attrib {{ z-index: 1; }}  /* above deck's canvas, which takes pointer events */
-.figure {{ position: absolute; top: 20px; left: 24px; pointer-events: none; }}
+.figure, .hint, .attrib, #reset {{ position: absolute; z-index: 1; }}  /* above the canvas deck adds to the body */
+.figure {{ top: 20px; left: 24px; pointer-events: none; }}
 .figure b {{ display: block; font-weight: 300; font-stretch: 125%; font-size: 64px; line-height: 0.95;
   letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }}
 .figure span {{ display: block; margin-top: 8px; font-size: 14px; font-weight: 500; color: var(--ink-2); }}
-.controls {{ position: absolute; left: 24px; right: 24px; bottom: 20px; display: flex; align-items: center; gap: 16px;
-  background: var(--paper-3); padding: 12px 16px; }}
-button {{ font: 500 14px/1 var(--font); border-radius: 0; padding: 10px 16px; cursor: pointer;
-  transition: background-color 120ms var(--ease), color 120ms var(--ease); }}
-#play {{ color: var(--accent-ink); background: var(--accent); border: 1px solid var(--accent); min-width: 128px; }}
-#play:hover {{ background: var(--focus); }}
-button:focus-visible, input:focus-visible {{ outline: 2px solid var(--focus); outline-offset: 2px; }}
-input[type=range] {{ flex: 1; min-width: 0; accent-color: var(--accent); }}
-.month {{ min-width: 92px; text-align: right; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }}
-.note {{ position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 15px; }}
-.attrib {{ position: absolute; right: 24px; bottom: 84px; font-size: 11px; color: var(--muted);
-  background: var(--paper-3); padding: 2px 6px; }}
+.hint {{ right: 24px; top: 24px; margin: 0; font-size: 12px; color: var(--muted); background: var(--paper-3);
+  padding: 4px 8px; pointer-events: none; }}
+.attrib {{ right: 24px; bottom: 20px; margin: 0; font-size: 11px; color: var(--muted); background: var(--paper-3);
+  padding: 2px 6px; }}
 .attrib a {{ color: var(--muted); }}
-.hint {{ position: absolute; right: 24px; top: 24px; font-size: 12px; color: var(--muted); background: var(--paper-3);
-  padding: 4px 8px; }}
-@media (prefers-reduced-motion: reduce) {{ button {{ transition: none; }} }}
+#reset {{ left: 24px; bottom: 20px; font: 500 14px/1 var(--font); color: var(--ink); background: var(--paper-3);
+  border: 1px solid var(--rule-2); border-radius: 0; padding: 10px 16px; cursor: pointer;
+  transition: background-color 120ms var(--ease); }}
+#reset:hover {{ background: var(--paper-2); }}
+#reset:focus-visible {{ outline: 2px solid var(--focus); outline-offset: 2px; }}
+.note {{ position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: 15px; }}
+@media (prefers-reduced-motion: reduce) {{ #reset {{ transition: none; }} }}
 </style></head>
 <body>
-<div id="map" role="img" aria-label="Map of mapped nighttime reported offenses by approximate 1 km area, {period}"></div>
-<div class="figure" aria-live="polite"><b id="total">0</b><span id="caption">mapped nighttime reported offenses, all months</span></div>
-<p class="hint">Drag to move, scroll to zoom, right-drag to tilt and turn</p>
+<div class="figure" aria-live="polite"><b id="total">0</b><span>mapped nighttime reported offenses, {period}</span></div>
+<p class="hint">Drag to move, scroll to zoom, right-drag or Ctrl-drag to tilt and turn</p>
+<button id="reset" type="button">Reset view</button>
 <p class="attrib">Basemap: Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
-<div class="controls">
-  <button id="play" type="button">Play the months</button>
-  <input id="slider" type="range" min="0" value="0" step="1" aria-label="Month">
-  <span class="month" id="month">All months</span>
-</div>
 <script>
 const D = {data};
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt = new Intl.NumberFormat('en-US');
 const $ = id => document.getElementById(id);
-const n = D.labels.length;
-$('slider').max = n;  // 0 = all months, 1..n = one month
 
 if (!window.deck) {{
-  $('map').innerHTML = '<p class="note">The map needs the deck.gl library, which could not load. '
-    + 'The tables below are unaffected.</p>';
-  throw new Error('libraries unavailable');
+  document.body.insertAdjacentHTML('beforeend', '<p class="note">The map needs the deck.gl library, which could '
+    + 'not load. The tables below are unaffected.</p>');
+  throw new Error('library unavailable');
 }}
 
-// Every cell carries all months; "all months" is their sum. Heights and colours share one scale per mode,
-// so a taller column in May means more than a shorter one in March.
-for (const c of D.cells) c.push(c[2].reduce((a, b) => a + b, 0));
+// Heights are linear in the count; colour is square-root so the middle of the range separates.
 const q = (xs, p) => {{ const s = xs.slice().sort((a, b) => a - b); return s[Math.floor(p * (s.length - 1))] || 1; }};
-const topAll = q(D.cells.map(c => c[3]), 0.995), topMonth = q(D.cells.flatMap(c => c[2]), 0.995);
-const ramp = D.colors;
-function colour(v, top) {{
-  // square-root colour so the middle of the range separates; heights stay linear
-  const t = Math.sqrt(Math.min(1, v / top)) * (ramp.length - 1), i = Math.floor(t), f = t - i;
+const top99 = q(D.cells.map(c => c[2]), 0.995), ramp = D.colors;
+function colour(v) {{
+  const t = Math.sqrt(Math.min(1, v / top99)) * (ramp.length - 1), i = Math.floor(t), f = t - i;
   const a = ramp[i], b = ramp[Math.min(i + 1, ramp.length - 1)];
-  return [0, 1, 2].map(k => Math.round(a[k] + (b[k] - a[k]) * f)).concat(v ? 225 : 0);
+  return [0, 1, 2].map(k => Math.round(a[k] + (b[k] - a[k]) * f)).concat(225);
 }}
 
-let month = 0, rising = true, shown = 0, timer = null, ready = false;  // no transitions on the first draw
-const value = c => month === 0 ? c[3] : c[2][month - 1];
-const scaleTop = () => month === 0 ? topAll : topMonth;  // not `top`: that is window.top
-
-function columns() {{
-  const t = scaleTop();
-  return new deck.ColumnLayer({{
-    id: 'nights', data: D.cells, getPosition: c => [c[0], c[1]],
-    diskResolution: 6, radius: 430, angle: 30, coverage: 0.92, extruded: true, pickable: true,
-    getElevation: c => rising ? 0 : Math.min(1, value(c) / t) * 9000,  // rising: drawn at 0 for one frame, then grows
-    getFillColor: c => colour(value(c), t),
-    material: {{ ambient: 0.6, diffuse: 0.5, shininess: 8 }},
-    updateTriggers: {{ getElevation: [month, rising], getFillColor: [month] }},
-    transitions: still || !ready ? {{}} : {{ getElevation: {{ duration: 650, easing: t => 1 - Math.pow(1 - t, 3) }},
-                                   getFillColor: {{ duration: 450 }} }}
-  }});
-}}
+let rising = true;  // columns are drawn flat once, then grow
+const columns = () => new deck.ColumnLayer({{
+  id: 'nights', data: D.cells, getPosition: c => [c[0], c[1]],
+  diskResolution: 6, radius: 430, angle: 30, coverage: 0.92, extruded: true, pickable: true,
+  getElevation: c => rising ? 0 : Math.min(1, c[2] / top99) * 9000, getFillColor: c => colour(c[2]),
+  material: {{ ambient: 0.6, diffuse: 0.5, shininess: 8 }}, updateTriggers: {{ getElevation: [rising] }},
+  transitions: still ? {{}} : {{ getElevation: {{ duration: 1400, easing: t => 1 - Math.pow(1 - t, 3) }} }}
+}});
 const labels = new deck.TextLayer({{
   id: 'areas', data: D.areas, getPosition: a => [a[1], a[2]], getText: a => a[0],
   getSize: 14, getColor: [{ink_rgb}], fontFamily: 'Mona Sans, sans-serif', fontWeight: 600,
@@ -140,7 +112,6 @@ const labels = new deck.TextLayer({{
   extensions: [new deck.CollisionFilterExtension()], collisionTestProps: {{ sizeScale: 1.5 }},
   getCollisionPriority: a => Math.min(1000, a[3] / 20)  // busier areas keep their name when labels collide
 }});
-
 const tiles = (id, url) => new deck.TileLayer({{
   id, data: url, minZoom: 0, maxZoom: 16, tileSize: 256,
   renderSubLayers: props => {{
@@ -149,51 +120,38 @@ const tiles = (id, url) => new deck.TileLayer({{
   }}
 }});
 const basemap = tiles('basemap', '{basemap}'), placeNames = tiles('place-names', '{place_names}');
+
 const flatView = {{ longitude: D.center[0], latitude: D.center[1], zoom: 9.3, pitch: 0, bearing: 0 }};
 const tallView = {{ ...flatView, zoom: 9.5, pitch: 50, bearing: -15 }};
+const glide = ms => ({{ transitionDuration: still ? 0 : ms,
+  transitionInterpolator: new deck.LinearInterpolator({{ transitionProps: ['longitude', 'latitude', 'pitch', 'bearing', 'zoom'] }}) }});
+// deck makes its own canvas. Handing it a canvas or a parent in 9.1 stacks a second drawing canvas over the one
+// it listens on, and drag, zoom and tilt never arrive.
 const map = new deck.DeckGL({{
-  parent: $('map'), initialViewState: flatView, controller: true,
+  initialViewState: flatView,
+  controller: {{ dragRotate: true, touchRotate: true, keyboard: true }},
   getTooltip: ({{ object, layer }}) => object && layer && layer.id === 'nights' && {{
-    text: fmt.format(value(object)) + ' mapped nighttime reported offenses, about 1 km area, '
-      + (month === 0 ? 'all months' : D.labels[month - 1]),
+    text: fmt.format(object[2]) + ' mapped nighttime reported offenses in this ~1 km area',
     style: {{ background: '{paper_3}', color: '{ink}', font: '13px ' + getComputedStyle(document.body).fontFamily }}
   }}
 }});
 const draw = () => map.setProps({{ layers: [basemap, placeNames, columns(), labels] }});
+document.querySelectorAll('canvas').forEach(c => {{ c.setAttribute('role', 'img');
+  c.setAttribute('aria-label', '3D map of mapped nighttime reported offenses by approximate 1 km area, {period}'); }});
 
-function countTo(target) {{  // the figure runs to its new value; instant under reduced motion
-  const from = shown, start = performance.now(), ms = still ? 0 : 600;
+$('reset').addEventListener('click', () => map.setProps({{ initialViewState: {{ ...tallView, ...glide(900) }} }}));
+
+// The opening, once: the figure counts up, the city tilts up from flat while the columns grow.
+(function countTo(target) {{
+  const start = performance.now(), ms = still ? 0 : 900;
   (function step(now) {{
     const t = ms ? Math.min(1, (now - start) / ms) : 1;
-    shown = Math.round(from + (target - from) * (1 - Math.pow(1 - t, 3)));
-    $('total').textContent = fmt.format(shown);
+    $('total').textContent = fmt.format(Math.round(target * (1 - Math.pow(1 - t, 3))));
     if (t < 1) requestAnimationFrame(step);
   }})(start);
-}}
-
-function show(i) {{
-  month = i; $('slider').value = i;
-  const name = i === 0 ? 'all months' : D.labels[i - 1];
-  $('month').textContent = i === 0 ? 'All months' : D.labels[i - 1];
-  $('caption').textContent = 'mapped nighttime reported offenses, ' + name;
-  countTo(D.cells.reduce((s, c) => s + value(c), 0));
-  draw();
-}}
-function stop() {{ clearInterval(timer); timer = null; $('play').textContent = 'Play the months'; }}
-
-$('play').addEventListener('click', () => {{
-  if (timer) return stop();
-  $('play').textContent = 'Pause';
-  if (month >= n) show(0);
-  timer = setInterval(() => month >= n ? stop() : show(month + 1), 900);
-}});
-$('slider').addEventListener('input', () => {{ stop(); show(Number($('slider').value)); }});
-
-// the opening: the city tilts up from flat while the columns grow
-show(0);
-ready = true;
-map.setProps({{ initialViewState: {{ ...tallView, transitionDuration: still ? 0 : 1400,
-  transitionInterpolator: new deck.LinearInterpolator({{ transitionProps: ['pitch', 'bearing', 'zoom'] }}) }} }});
+}})(D.cells.reduce((s, c) => s + c[2], 0));
+draw();
+map.setProps({{ initialViewState: {{ ...tallView, ...glide(1400) }} }});
 requestAnimationFrame(() => {{ rising = false; draw(); }});
 </script>
 </body></html>
