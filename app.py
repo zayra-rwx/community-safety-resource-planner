@@ -11,10 +11,11 @@ from dataclasses import astuple
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 from src.analysis import Filters, eligible_months, selected_interval
 from src.config import FREQUENCY_WEIGHT, PERSISTENCE_WEIGHT
-from src.dashboard import adapters, charts, export, filtering, mapping, settings, style
+from src.dashboard import adapters, charts, city3d, export, filtering, mapping, settings, style
 from src.dashboard import streetlights as lights_view
 from src.dashboard.loading import file_signature, launch_signature, load_bundle
 from src.streetlights import LIGHTS, PROXIMITY, QUALITY as LIGHTS_QUALITY, RADIUS_FT
@@ -146,6 +147,9 @@ def table_config():
         'Average monthly nighttime offenses': st.column_config.NumberColumn('Avg/mo', format='%.2f', width=64, help='Average monthly nighttime offenses'),
         'Recent nighttime offenses': st.column_config.NumberColumn('Recent', format='localized', width=60, help='Recent nighttime offenses: latest up to three complete months'),
         'Valid mapped nighttime offenses': st.column_config.NumberColumn('Mapped', format='localized', width=64, help='Valid mapped nighttime offenses'),
+        'Trend': st.column_config.LineChartColumn('Monthly trend', width=110, y_min=0,
+                                                 help='Nighttime reported offenses per month in the period; the '
+                                                      'last month may be partial.'),
         'Frequency percentile': st.column_config.NumberColumn(format='%.4f'),
         'Persistence percentile': st.column_config.NumberColumn(format='%.4f'),
     }
@@ -204,9 +208,39 @@ def render_map(d, filters, ids, title, period, scope_label, key, lights=None, sp
         st.warning('The map could not be rendered. Metrics, charts and export are unaffected.')
 
 
+def render_city(d, filters, ids, period):
+    """Full-width map of every eligible district, 2D (Plotly) or 3D (deck.gl); isolated like render_map."""
+    if not ids:
+        st.info('No eligible districts to map under the current filters.')
+        return
+    try:
+        def build():
+            records = adapters.mapped_records(d, filters, ids)
+            areas = mapping.area_labels(records)
+            return (mapping.generalize(records), mapping.monthly_cells(records),
+                    areas.assign(area=areas['area'].map(adapters.area_label)))
+        cells, monthly, areas = session_memo('city', (signature, astuple(filters), tuple(ids)), build)
+        view = st.segmented_control('Map view', ['2D', '3D'], default='2D', key='city_view',
+                                    label_visibility='collapsed')
+        if cells.empty:
+            st.info('No valid mapped nighttime offenses in this scope.')
+        elif view == '3D':
+            components.html(city3d.page(monthly, period, areas), height=640)
+        else:
+            st.plotly_chart(mapping.city_figure(mapping.render_cells(cells)[0], period),
+                            config={'displaylogo': False, 'scrollZoom': True}, key='map_city')
+    except Exception:  # noqa: BLE001
+        log.exception('city map rendering failed')
+        st.warning('The city map could not be rendered. Metrics, tables and export are unaffected.')
+
+
 # ------------------------------------------------------------------ header + load
-style.hero(settings.APP_HEADLINE, settings.PURPOSE, settings.APP_EYEBROW)
-style.callouts(settings.WARNING_TEXT, settings.STREETLIGHT_TEXT)
+style.wordmark(settings.APP_EYEBROW, settings.APP_HEADLINE)
+hero, city = st.container(key='hero'), st.container(key='city')
+with hero:
+    style.header(settings.HERO_QUESTION, settings.PURPOSE)
+with st.container(key='notes'):
+    style.notes(settings.WARNING_TEXT, settings.STREETLIGHT_TEXT)
 
 try:
     signature = launch_signature()
@@ -230,9 +264,9 @@ st.session_state['_bounds'] = bounds
 init_state(bounds)
 
 data_through = pd.Timestamp(meta['data_through']) if meta['data_through'] else None
-style.chips(([('Data through', f'{data_through:%B %d, %Y}')] if data_through else [])
+style.facts(([('Data through', f'{data_through:%B %d, %Y}')] if data_through else [])
             + [('Loaded file', f"{meta['processed_file'].rsplit('/', 1)[-1]} ({meta['rows']:,} rows)"),
-               ('Nighttime', '18:00–05:59, midnight included')])
+               ('Nighttime is', '18:00 to 05:59, midnight included')])
 
 # ------------------------------------------------------------------ sidebar filters
 sb = st.sidebar
@@ -339,6 +373,27 @@ for notice in st.session_state['notices']:
     st.toast(notice)
 st.session_state['notices'] = []
 
+k = adapters.kpi_summary(E)
+with hero:
+    h1, h2, h3, h4 = st.columns(4, gap='medium')
+    h1.metric('Nighttime reported offenses', fmt_int(k['nighttime']))
+    h2.metric('Reporting districts', fmt_int(k['districts']))
+    h3.metric('Mean district persistence', charts.percent(k['mean_persistence']),
+              help='Persistence = share of months with at least one nighttime reported offense. This is the '
+                   'average across these districts, each counted equally.')
+    h4.metric('Valid mapped nighttime offenses', fmt_int(k['mapped']),
+              help=f"Mapped coverage: {charts.percent(k['coverage'])}")
+    st.caption(f'{period}. Totals cover all {len(E):,} eligible districts.',
+               help=f'{settings.ELIGIBLE_HELP} Districts must be active in at least {min_active} month(s). The '
+                    f"table limit doesn't change the totals. Mapped coverage: {charts.percent(k['coverage'])}.")
+with city:
+    style.city_head('Where the nighttime reports fall',
+                    'Every eligible district. In 2D each point is an area about 100 m across: zoom in to see where '
+                    'reports fall, zoom out to see where they gather. In 3D each column is about 1 km: drag, tilt '
+                    'and hover it. Not measured lighting conditions.')
+    if dates_ok:
+        render_city(d, filters, e_ids, period)
+
 tabs = st.tabs(['Priority Overview', 'District Evidence', 'Compare Districts', 'Methods and Data Quality'], key='main_tabs')
 partial = adapters.partial_months(*interval) if dates_ok else []
 
@@ -346,19 +401,6 @@ partial = adapters.partial_months(*interval) if dates_ok else []
 with tabs[0]:
     if not dates_ok:
         st.error('Choose a valid date range in the sidebar to see results. Filters are kept as entered.')
-    st.subheader('Which districts merit assessment first?')
-    k = adapters.kpi_summary(E)
-    st.caption(f'{period}. Totals cover all {len(E):,} eligible districts.',
-               help=f'{settings.ELIGIBLE_HELP} Districts must be active in at least {min_active} month(s). The '
-                    f"table limit doesn't change the totals. Mapped coverage: {charts.percent(k['coverage'])}.")
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric('Nighttime reported offenses', fmt_int(k['nighttime']))
-    c2.metric('Reporting districts', fmt_int(k['districts']))
-    c3.metric('Mean district persistence', charts.percent(k['mean_persistence']),
-              help='Persistence = share of months with at least one nighttime reported offense. This is the '
-                   'average across these districts, each counted equally.')
-    c4.metric('Valid mapped nighttime offenses', fmt_int(k['mapped']),
-              help=f"Mapped coverage: {charts.percent(k['coverage'])}")
 
     top_n = st.session_state['top_n']
     T = adapters.overview_rows(E, top_n, st.session_state['sort'])
@@ -390,7 +432,14 @@ with tabs[0]:
             key = f"overview_table_{st.session_state['table_nonce']}_{hash((tuple(T['RPT Dist No']), active))}"
             columns = settings.DISPLAY_COLUMNS if st.session_state['show_all_columns'] else settings.COMPACT_COLUMNS
             # Click any cell to pick that district: no checkbox column, one district at a time.
-            st.dataframe(display_frame(T, columns), hide_index=True, column_config=table_config(),
+            trend = session_memo('trend', (signature, astuple(filters), tuple(T['RPT Dist No'])),
+                                 lambda: adapters.worklist_monthly(d, filters, list(T['RPT Dist No'])))
+            series = {code: list(g.sort_values('offense_month')['nighttime_offenses'])
+                      for code, g in trend.groupby('RPT Dist No')}
+            shown_frame = display_frame(T, columns)
+            shown_frame.insert(shown_frame.columns.get_loc('Nighttime reported offenses') + 1, 'Trend',
+                               [series.get(code, []) for code in T['RPT Dist No']])
+            st.dataframe(shown_frame, hide_index=True, column_config=table_config(),
                          on_select=lambda: on_table_select(key), selection_mode='single-cell', key=key,
                          selection_default={'selection': {'cells': [(r, 'RPT Dist No') for r in rows]}})
             actions = st.columns([1.3, 1, 1, 1], vertical_alignment='center')

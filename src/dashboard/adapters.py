@@ -259,3 +259,10 @@ def comparison(d, filters, chosen, eligible):
 def mapped_records(d, filters, district_ids):
     """Qualifying mapped nighttime records for an explicit district tuple (backend call)."""
     return nighttime_offenses(d, replace(filters, districts=tuple(district_ids)), mapped_only=True)
+
+
+def worklist_monthly(d, filters, district_ids):
+    """Monthly nighttime counts, zero months included, for the table's trend lines (backend call)."""
+    if not district_ids:
+        return pd.DataFrame(columns=['RPT Dist No', 'offense_month', 'nighttime_offenses'])
+    return monthly_counts(d, replace(filters, districts=tuple(district_ids)))

@@ -241,7 +241,9 @@ def test_evidence_shows_spots_and_numbers_them_on_the_map():
 def test_overview_map_streetlight_layers_start_hidden_in_the_legend():
     at = AppTest.from_file(APP, default_timeout=300).run()
     assert not at.exception
-    spec = next(c.proto.spec for c in at.get('plotly_chart') if '"scattermap"' in c.proto.spec)
+    # The city map above the tabs has no legend layers; the overview map is the one with streetlights.
+    spec = next(c.proto.spec for c in at.get('plotly_chart')
+                if '"scattermap"' in c.proto.spec and mapping.LEGEND_OFFENSES in c.proto.spec)
     layers = traces(spec)
     assert layers[mapping.LEGEND_OFFENSES].get('visible', True) is True
     assert layers[mapping.LEGEND_POWERED]['visible'] == 'legendonly'

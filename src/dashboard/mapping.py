@@ -9,13 +9,12 @@ import plotly.graph_objects as go
 
 from .settings import MAP_DECIMALS, MAP_MAX_CELLS, MAP_VIEW_SHARE as VIEW_SHARE
 from .streetlights import power_label
-from .style import FONT_STACK, HEADING_STACK, NAVY
+from .style import FONT, SEQUENTIAL, T
 
 CELL_COLUMNS = ['lat', 'lon', 'offenses', 'districts', 'district_list', 'first_month', 'last_month']
-SEQUENTIAL = ['#cde2fb', '#86b6ef', '#3987e5', '#256abf', '#104281']
-LIGHT_UNKNOWN = '#6b6b6b'  # grey: city record says nothing about power
+LIGHT_UNKNOWN = '#7d8796'  # grey: city record says nothing about power
 LIGHT_POWERED = '#e0a800'  # yellow: city record "Energized"
-SPOT_COLOR = '#c2410c'  # dark orange: distinct from the blue offense scale, white numbers stay readable
+SPOT_COLOR = '#e8590c'  # orange: distinct from the blue offense scale, white numbers stay readable
 
 
 def generalize(mapped, decimals=MAP_DECIMALS):
@@ -134,7 +133,8 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
             lat=cells['lat'], lon=cells['lon'], mode='markers', customdata=custom, hovertemplate=hover,
             name=LEGEND_OFFENSES, uid='offenses', legendrank=1, showlegend=True,
             marker=dict(size=size, color=cells['offenses'], colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)],
-                        opacity=0.75, colorbar=dict(title=dict(text='Offenses', font=dict(size=11)), thickness=14, x=0.915, xanchor='left'))))
+                        opacity=0.75, colorbar=dict(title=dict(text='Offenses', font=dict(size=11, color=T['muted'])), tickfont=dict(size=11, color=T['muted']),
+                                      outlinewidth=0, thickness=14, x=0.915, xanchor='left'))))
     if spots is not None and not spots.empty:
         # Numbered markers only; street names stay in the table, never in map hover (BUILD_SPEC section 10).
         fig.add_trace(go.Scattermap(
@@ -148,12 +148,58 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
     opening = view(cells)
     fig.update_layout(
         title=dict(text=title, x=0, font=dict(size=15)),
-        map=dict(style='carto-positron', zoom=opening['zoom'], center=dict(lat=opening['lat'], lon=opening['lon']),
+        map=dict(style='carto-darkmatter', zoom=opening['zoom'], center=dict(lat=opening['lat'], lon=opening['lon']),
                  domain=dict(x=[0, 0.9], y=[0, 1])),
         margin=dict(l=0, r=0, t=40 if title else 4, b=0), height=height, uirevision=ui_key,
-        legend=dict(orientation='v', x=0.01, y=0.99, xanchor='left', yanchor='top', bgcolor='rgba(255,255,255,0.92)',
-                    bordercolor='#d6d9de', borderwidth=1, font=dict(size=14), itemclick='toggle', itemsizing='constant',
-                    itemdoubleclick='toggleothers', title=dict(text='Layers (click to show or hide)', font=dict(size=13))),
-        font=dict(family=FONT_STACK, size=13), title_font=dict(family=HEADING_STACK, color=NAVY, size=17),
-        paper_bgcolor='rgba(0,0,0,0)', hoverlabel=dict(font=dict(family=FONT_STACK), bgcolor='#ffffff'))
+        legend=dict(orientation='v', x=0.01, y=0.99, xanchor='left', yanchor='top', bgcolor=T['paper-3'],
+                    bordercolor=T['rule-2'], borderwidth=1, font=dict(size=14, color=T['ink']), itemclick='toggle', itemsizing='constant',
+                    itemdoubleclick='toggleothers', title=dict(text='Layers (click to show or hide)', font=dict(size=13, color=T['muted']))),
+        font=dict(family=FONT, size=13, color=T['ink-2']), title_font=dict(family=FONT, color=T['ink'], size=17),
+        paper_bgcolor='rgba(0,0,0,0)',
+        hoverlabel=dict(font=dict(family=FONT, color=T['ink']), bgcolor=T['paper-3'], bordercolor=T['rule-2']))
+    return fig
+def monthly_cells(mapped, decimals=2):
+    """Offenses per coarser cell (about 1 km) per month, for the 3D city map (summed over the period there).
+
+    Same privacy contract as ``generalize``: rounded coordinates and counts only.
+    """
+    if mapped is None or mapped.empty:
+        return pd.DataFrame(columns=['month', 'lat', 'lon', 'offenses'])
+    work = pd.DataFrame({'lat': mapped['LAT'].astype(float).round(decimals),
+                         'lon': mapped['LON'].astype(float).round(decimals),
+                         'month': pd.to_datetime(mapped['offense_month']), 'id': mapped['UniqueNIBRNo']})
+    return (work.groupby(['month', 'lat', 'lon'], sort=True)['id'].nunique().rename('offenses')
+            .reset_index().astype({'offenses': 'int64'}))
+
+
+def area_labels(mapped):
+    """One label point per LAPD area: the median of its mapped records, rounded like the cells."""
+    if mapped is None or mapped.empty:
+        return pd.DataFrame(columns=['area', 'lat', 'lon', 'offenses'])
+    work = mapped.assign(lat=mapped['LAT'].astype(float), lon=mapped['LON'].astype(float))
+    out = work.groupby('AREA NAME')[['lat', 'lon']].median().round(3)
+    out['offenses'] = work.groupby('AREA NAME')['UniqueNIBRNo'].nunique()
+    return out.reset_index().rename(columns={'AREA NAME': 'area'})
+
+
+def city_figure(cells, period, height=640):
+    """The header's 2D city map: every generalized cell as a point of cold light on the dark basemap."""
+    if cells.empty:
+        return None
+    hover = ('<b>%{customdata[0]:,} nighttime reported offenses</b> (approximate cell)<br>'
+             'Reporting district(s): %{customdata[1]}<br>'
+             f'Period: {period}<extra></extra>')
+    order = cells.sort_values('offenses')  # brightest cells drawn last, on top
+    fig = go.Figure(go.Scattermap(
+        lat=order['lat'], lon=order['lon'], mode='markers', hovertemplate=hover,
+        customdata=list(zip(order['offenses'], order['district_list'])),
+        marker=dict(size=3 + 9 * (order['offenses'] / order['offenses'].max()) ** 0.5, color=order['offenses'],
+                    colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)], cmin=1,
+                    cmax=max(float(order['offenses'].quantile(0.99)), 2.0), opacity=0.85, showscale=False)))
+    opening = view(cells)
+    fig.update_layout(
+        map=dict(style='carto-darkmatter', zoom=max(opening['zoom'] - 0.4, 8.6),
+                 center=dict(lat=opening['lat'], lon=opening['lon'])),
+        margin=dict(l=0, r=0, t=0, b=0), height=height, paper_bgcolor='rgba(0,0,0,0)', showlegend=False,
+        hoverlabel=dict(font=dict(family=FONT, color=T['ink']), bgcolor=T['paper-3'], bordercolor=T['rule-2']))
     return fig
