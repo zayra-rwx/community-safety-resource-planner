@@ -11,14 +11,15 @@ from dataclasses import astuple
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 from src.analysis import Filters, eligible_months, selected_interval
-from src.dashboard import adapters, charts, export, filtering, mapping, settings, style
+from src.dashboard import adapters, charts, city3d, export, filtering, mapping, settings, style
 from src.dashboard.loading import launch_signature, load_bundle
 from src.dashboard.validation import DataError
 
 log = logging.getLogger('dashboard')
-st.set_page_config(page_title='Streetlight Assessment Planner', page_icon='💡', layout='wide')
+st.set_page_config(page_title='Streetlight Assessment Planner', page_icon=':material/lightbulb:', layout='wide')
 style.inject()
 
 NON_DISTRICT = [f for f in settings.CATEGORY_FILTERS if f[0] != 'districts']
@@ -173,9 +174,35 @@ def render_map(d, filters, ids, title, period, scope_label, key):
         st.warning('The map could not be rendered. Metrics, charts and export are unaffected.')
 
 
+def render_city(d, filters, ids, period):
+    """Header map of every eligible district; isolated like render_map so a failure never blocks the page."""
+    if not ids:
+        st.info('No eligible districts to map under the current filters.')
+        return
+    try:
+        def build():
+            records = adapters.mapped_records(d, filters, ids)
+            areas = mapping.area_labels(records)
+            return (mapping.monthly_cells(records), mapping.monthly_cells(records, decimals=3),
+                    areas.assign(area=areas['area'].map(adapters.area_label)))
+        monthly, fine, areas = session_memo('city', (signature, astuple(filters), tuple(ids)), build)
+        html = city3d.page(monthly, period, areas, fine)
+        if html is None:
+            st.info('No valid mapped nighttime offenses in this scope.')
+        else:
+            components.html(html, height=640)
+    except Exception:  # noqa: BLE001
+        log.exception('city map rendering failed')
+        st.warning('The city map could not be rendered. Metrics, tables and export are unaffected.')
+
+
 # ------------------------------------------------------------------ header + load
-style.hero(settings.APP_HEADLINE, settings.PURPOSE, settings.APP_EYEBROW)
-style.callouts(settings.WARNING_TEXT, settings.STREETLIGHT_TEXT)
+style.wordmark(settings.APP_EYEBROW, settings.APP_HEADLINE)
+hero, city = st.container(key='hero'), st.container(key='city')
+with hero:
+    style.header(settings.HERO_QUESTION, settings.PURPOSE)
+with st.container(key='notes'):
+    style.notes(settings.WARNING_TEXT, settings.STREETLIGHT_TEXT)
 
 try:
     signature = launch_signature()
@@ -198,9 +225,9 @@ st.session_state['_bounds'] = bounds
 init_state(bounds)
 
 data_through = pd.Timestamp(meta['data_through']) if meta['data_through'] else None
-style.chips(([('Data through', f'{data_through:%B %d, %Y}')] if data_through else [])
+style.facts(([('Data through', f'{data_through:%B %d, %Y}')] if data_through else [])
             + [('Loaded file', f"{meta['processed_file'].rsplit('/', 1)[-1]} ({meta['rows']:,} rows)"),
-               ('Nighttime', '18:00–05:59, midnight included')])
+               ('Nighttime is', '18:00 to 05:59, midnight included')])
 
 # ------------------------------------------------------------------ sidebar filters
 sb = st.sidebar
@@ -299,6 +326,31 @@ recent_text = adapters.recent_label(*recent)
 period = adapters.period_label(*interval) if dates_ok else 'No valid period'
 resolved = filtering.resolved_dates(d, filters) if dates_ok else (None, None)
 
+k = adapters.kpi_summary(E)
+top_n = st.session_state['top_n']
+T = adapters.overview_rows(E, top_n, st.session_state['sort'])
+with hero:
+    h1, h2, h3, h4 = st.columns(4, gap='medium')
+    h1.metric('Nighttime reported offenses', fmt_int(k['nighttime']))
+    h2.metric('Reporting districts', fmt_int(k['districts']))
+    h3.metric('Mean district persistence', charts.percent(k['mean_persistence']),
+              help='Average persistence rate across these districts, each counted equally.')
+    h4.metric('Valid mapped nighttime offenses', fmt_int(k['mapped']),
+              help=f"Mapped coverage: {charts.percent(k['coverage'])}")
+    st.caption(f'Totals: all {len(E):,} eligible selected districts, active in at least {min_active} month(s); the '
+               f"table limit doesn't change them. Period: {period}. Mapped coverage: {charts.percent(k['coverage'])}.",
+               help=settings.ELIGIBLE_HELP)
+with city:
+    style.city_head('Where the nighttime reports fall',
+                    'Every eligible district. In 2D each point is an area about 100 m across; in 3D each column is '
+                    'about 1 km. Brighter or taller means more mapped nighttime reported offenses. '
+                    'Not measured lighting conditions.')
+    render_city(d, filters, e_ids, period)
+    top = T.head(settings.REGISTER_ROWS)
+    trend = session_memo('trend', (signature, astuple(filters), tuple(top['RPT Dist No'])),
+                         lambda: adapters.worklist_monthly(d, filters, list(top['RPT Dist No']))) if dates_ok else None
+    style.register(top, names, st.session_state['active_district'], period, len(E), dates_ok, trend)
+
 for notice in st.session_state['notices']:
     st.toast(notice)
 st.session_state['notices'] = []
@@ -310,20 +362,6 @@ partial = adapters.partial_months(*interval) if dates_ok else []
 with tabs[0]:
     if not dates_ok:
         st.error('Choose a valid date range in the sidebar to see results. Filters are kept as entered.')
-    st.subheader('Which districts merit assessment first?')
-    k = adapters.kpi_summary(E)
-    st.caption(f'Totals: all {len(E):,} eligible selected districts, active in at least {min_active} month(s); the '
-               f"table limit doesn't change them. Period: {period}. Mapped coverage: {charts.percent(k['coverage'])}.",
-               help=settings.ELIGIBLE_HELP)
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric('Nighttime reported offenses', fmt_int(k['nighttime']))
-    c2.metric('Reporting districts', fmt_int(k['districts']))
-    c3.metric('Mean district persistence', charts.percent(k['mean_persistence']),
-              help='Average persistence rate across these districts, each counted equally.')
-    c4.metric('Valid mapped nighttime offenses', fmt_int(k['mapped']),
-              help=f"Mapped coverage: {charts.percent(k['coverage'])}")
-
-    top_n = st.session_state['top_n']
     shown = 'all' if top_n == 'All' else f'top {top_n}'
     st.subheader(f'Ranked reporting districts ({shown} of {len(E):,} eligible)')
     st.caption(f'Rank compares all {len(universe):,} districts after non-district filters. '
@@ -405,29 +443,38 @@ with tabs[1]:
         ev = session_memo('evidence', (signature, astuple(filters), active),
                           lambda: adapters.evidence(d, filters, active, universe))
         row = ev['row']
-        m = st.columns(3) + st.columns(3)
-        m[0].metric('Area', adapters.area_label(row['AREA NAME']))
-        m[1].metric('Original rank', fmt_int(row['Rank']))
-        m[2].metric('Priority score', f"{row['Priority score']:.2f}")
-        m[3].metric('Nighttime reported offenses', fmt_int(row['Nighttime reported offenses']))
-        m[4].metric('Active / eligible months', f"{int(row['Active months'])} / {int(row['Eligible months'])}",
-                    help=f"Persistence rate {charts.percent(row['Persistence rate'])}")
-        m[5].metric('Mapped coverage', charts.percent(ev['coverage']),
-                    help=f"{fmt_int(row['Valid mapped nighttime offenses'])} valid mapped nighttime offenses")
+        facts_col, trend_col = st.columns([5, 7], gap='large')
+        with facts_col:
+            m = st.columns(2) + st.columns(2) + st.columns(2)
+            m[0].metric('Area', adapters.area_label(row['AREA NAME']))
+            m[1].metric('Original rank', fmt_int(row['Rank']))
+            m[2].metric('Priority score', f"{row['Priority score']:.2f}")
+            m[3].metric('Nighttime reported offenses', fmt_int(row['Nighttime reported offenses']))
+            m[4].metric('Active / eligible months', f"{int(row['Active months'])} / {int(row['Eligible months'])}",
+                        help=f"Persistence rate {charts.percent(row['Persistence rate'])}")
+            m[5].metric('Mapped coverage', charts.percent(ev['coverage']),
+                        help=f"{fmt_int(row['Valid mapped nighttime offenses'])} valid mapped nighttime offenses")
+        with trend_col:
+            fig = charts.monthly_line(ev['monthly'], f'Monthly nighttime reported offenses, {names[active]}', period,
+                                      names, partial)
+            show_chart(fig, 'No monthly data for this selection.', 'chart_evidence_monthly')
         st.markdown(adapters.evidence_sentence(row, period, names[active]))
         st.caption(f"Persistence rate {charts.percent(row['Persistence rate'])}; recent nighttime offenses "
                    f"{fmt_int(row['Recent nighttime offenses'])} ({recent_text}).")
-        fig = charts.monthly_line(ev['monthly'], f'Monthly nighttime reported offenses, {names[active]}', period,
-                                  names, partial)
-        show_chart(fig, 'No monthly data for this selection.', 'chart_evidence_monthly')
         fig = charts.composition_bar(ev['offenses'], 'NIBR Description',
                                      f"Offense composition (top {settings.TOP_CATEGORIES} of "
                                      f"{ev['offense_categories']:,} descriptions)", period)
         show_chart(fig, 'No offense categories.', 'chart_offenses')
-        fig = charts.composition_bar(ev['premises'], 'Premise Desc',
-                                     f"Premise composition (top {settings.TOP_CATEGORIES} of "
-                                     f"{ev['premise_categories']:,} premises)", period)
-        show_chart(fig, 'No premise categories.', 'chart_premises')
+        premise_col, map_col = st.columns([5, 7], gap='large')
+        with premise_col:
+            fig = charts.composition_bar(ev['premises'], 'Premise Desc',
+                                         f"Premise composition (top {settings.TOP_CATEGORIES} of "
+                                         f"{ev['premise_categories']:,} premises)", period)
+            show_chart(fig, 'No premise categories.', 'chart_premises')
+        with map_col:
+            st.subheader('Approximate mapped locations for this district')
+            render_map(d, filters, (active,), f'Mapped nighttime reported offenses, {names[active]}', period,
+                       f'Map scope: district {names[active]}', key='map_evidence')
         st.caption(f'"{settings.OTHER_LABEL}" sums every category below the top {settings.TOP_CATEGORIES}. '
                    '"Unknown" marks records with no recorded description/premise; it is different from source '
                    'labels such as "Location Unknown". Shares are of this district\'s nighttime total.')
@@ -436,9 +483,6 @@ with tabs[1]:
                 st.dataframe(ev[name][[col, 'nighttime_offenses', 'share']].rename(
                     columns={'nighttime_offenses': 'Nighttime reported offenses', 'share': 'Share of district'}),
                     hide_index=True, column_config={'Share of district': st.column_config.NumberColumn(format='percent')})
-        st.markdown('**Approximate mapped locations for this district**')
-        render_map(d, filters, (active,), f'Mapped nighttime reported offenses, {names[active]}', period,
-                   f'Map scope: district {names[active]}', key='map_evidence')
 
 # ------------------------------------------------------------------ comparison
 with tabs[2]:
@@ -469,17 +513,18 @@ with tabs[2]:
 with tabs[3]:
     q = quality
     st.subheader('How reliable and interpretable is this evidence?')
-    st.markdown('#### Limitations')
-    st.markdown('\n'.join(f'- {item}' for item in settings.LIMITATIONS))
-    st.markdown('#### How zeros are handled')
-    st.markdown('\n'.join(f'- {rule}' for rule in settings.ZERO_RULES))
-    st.caption(f'In the current selection, {zero_night:,} of {len(universe):,} ranked districts have zero '
-               'nighttime reported offenses (score 0, not listed).')
-    st.markdown('#### What reporting-district codes mean')
-    st.markdown(settings.DISTRICT_CODE_HELP)
-    st.markdown('#### Mapped coverage in the current selection')
-    k = adapters.kpi_summary(E)
-    st.markdown(f"{fmt_int(k['mapped'])} of {fmt_int(k['nighttime'])} nighttime reported offenses in the "
+    left, right = st.columns(2, gap='large')
+    left.markdown('#### Limitations')
+    left.markdown('\n'.join(f'- {item}' for item in settings.LIMITATIONS))
+    right.markdown('#### How zeros are handled')
+    right.markdown('\n'.join(f'- {rule}' for rule in settings.ZERO_RULES))
+    right.caption(f'In the current selection, {zero_night:,} of {len(universe):,} ranked districts have zero '
+                  'nighttime reported offenses (score 0, not listed).')
+    left, right = st.columns(2, gap='large')
+    left.markdown('#### What reporting-district codes mean')
+    left.markdown(settings.DISTRICT_CODE_HELP)
+    right.markdown('#### Mapped coverage in the current selection')
+    right.markdown(f"{fmt_int(k['mapped'])} of {fmt_int(k['nighttime'])} nighttime reported offenses in the "
                 f"{fmt_int(k['districts'])} eligible districts have valid coordinates "
                 f"(mapped coverage {charts.percent(k['coverage'])}).")
     with st.expander('Metric definitions'):

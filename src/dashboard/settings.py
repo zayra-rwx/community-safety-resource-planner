@@ -9,6 +9,8 @@ from ..config import (FREQUENCY_WEIGHT, LAT_BOUNDS, LON_BOUNDS, PERSISTENCE_WEIG
 APP_TITLE = 'Community Safety Resource Planner: Streetlight Assessment'
 APP_EYEBROW, APP_HEADLINE = APP_TITLE.split(': ')
 APP_VERSION = '0.3.0-mvp'
+HERO_QUESTION = 'Which districts get a lighting assessment first?'
+REGISTER_ROWS = 10  # rows of the worklist shown in the header register
 PURPOSE = ('Compare recurring nighttime reported-offense patterns across LAPD reporting '
            'districts to decide which districts should receive on-site lighting assessments first.')
 WARNING_TEXT = ('Reported-offense patterns and mapped streetlights identify places for further '

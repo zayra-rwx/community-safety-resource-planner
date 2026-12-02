@@ -8,10 +8,9 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from .settings import MAP_DECIMALS, MAP_MAX_CELLS, MAP_VIEW_SHARE as VIEW_SHARE
-from .style import FONT_STACK, HEADING_STACK, NAVY
+from .style import FONT, SEQUENTIAL, T
 
 CELL_COLUMNS = ['lat', 'lon', 'offenses', 'districts', 'district_list', 'first_month', 'last_month']
-SEQUENTIAL = ['#cde2fb', '#86b6ef', '#3987e5', '#256abf', '#104281']
 
 
 def generalize(mapped, decimals=MAP_DECIMALS):
@@ -89,13 +88,38 @@ def map_figure(cells, title, period):
     fig = go.Figure(go.Scattermap(
         lat=cells['lat'], lon=cells['lon'], mode='markers', customdata=custom, hovertemplate=hover,
         marker=dict(size=size, color=cells['offenses'], colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)],
-                    opacity=0.75, colorbar=dict(title=dict(text='Offenses', font=dict(size=11)), thickness=14, x=0.915, xanchor='left'))))
+                    opacity=0.85, colorbar=dict(title=dict(text='Offenses', font=dict(family=FONT, size=11, color=T['muted'])),
+                                  tickfont=dict(family=FONT, size=11, color=T['muted']), outlinewidth=0, thickness=14, x=0.915, xanchor='left'))))
     opening = view(cells)
     fig.update_layout(
         title=dict(text=title, x=0, font=dict(size=15)),
-        map=dict(style='carto-positron', zoom=opening['zoom'], center=dict(lat=opening['lat'], lon=opening['lon']),
+        map=dict(style='carto-darkmatter', zoom=opening['zoom'], center=dict(lat=opening['lat'], lon=opening['lon']),
                  domain=dict(x=[0, 0.9], y=[0, 1])),
         margin=dict(l=0, r=0, t=40, b=0), height=480,
-        font=dict(family=FONT_STACK, size=13), title_font=dict(family=HEADING_STACK, color=NAVY, size=17),
-        paper_bgcolor='rgba(0,0,0,0)', hoverlabel=dict(font=dict(family=FONT_STACK), bgcolor='#ffffff'))
+        font=dict(family=FONT, size=13, color=T['ink-2']), title_font=dict(family=FONT, color=T['ink'], size=16),
+        paper_bgcolor='rgba(0,0,0,0)', hoverlabel=dict(font=dict(family=FONT, color=T['ink']), bgcolor=T['paper-3'], bordercolor=T['rule-2']))
     return fig
+
+
+def monthly_cells(mapped, decimals=2):
+    """Offenses per coarser cell (about 1 km) per month, for the city map's month-by-month play-through.
+
+    Same privacy contract as ``generalize``: rounded coordinates and counts only.
+    """
+    if mapped is None or mapped.empty:
+        return pd.DataFrame(columns=['month', 'lat', 'lon', 'offenses'])
+    work = pd.DataFrame({'lat': mapped['LAT'].astype(float).round(decimals),
+                         'lon': mapped['LON'].astype(float).round(decimals),
+                         'month': pd.to_datetime(mapped['offense_month']), 'id': mapped['UniqueNIBRNo']})
+    return (work.groupby(['month', 'lat', 'lon'], sort=True)['id'].nunique().rename('offenses')
+            .reset_index().astype({'offenses': 'int64'}))
+
+
+def area_labels(mapped):
+    """One label point per LAPD area: the median of its mapped records, rounded like the cells."""
+    if mapped is None or mapped.empty:
+        return pd.DataFrame(columns=['area', 'lat', 'lon', 'offenses'])
+    work = mapped.assign(lat=mapped['LAT'].astype(float), lon=mapped['LON'].astype(float))
+    out = work.groupby('AREA NAME')[['lat', 'lon']].median().round(3)
+    out['offenses'] = work.groupby('AREA NAME')['UniqueNIBRNo'].nunique()
+    return out.reset_index().rename(columns={'AREA NAME': 'area'})

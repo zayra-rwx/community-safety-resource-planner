@@ -8,17 +8,19 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from .style import chart_theme
+from .style import CONTEXT, SECONDARY, SERIES, SINGLE, T, chart_theme
 
-SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4']  # fixed categorical order
 SYMBOLS = ['circle', 'square', 'diamond', 'triangle-up', 'x']
 DASHES = ['solid', 'dash', 'dot', 'dashdot', 'longdash']
-SINGLE = '#2a78d6'
-MUTED = '#898781'
+
+
+def _title(title, period):
+    """Chart title over a regular-weight period line in muted ink."""
+    return f"{title}<br><span style='font-size:13px;color:{T['muted']}'>{period}</span>"
 
 
 def _layout(fig, title, period, y_title, height=380):
-    fig.update_layout(title=dict(text=f'{title}<br><sup>{period}</sup>', x=0, font=dict(size=15)),
+    fig.update_layout(title=dict(text=_title(title, period), x=0, font=dict(size=15)),
                       height=height, margin=dict(l=10, r=10, t=70, b=10), hovermode='x unified',
                       legend=dict(orientation='h', yanchor='bottom', y=-0.35, x=0))
     fig.update_yaxes(title_text=y_title, rangemode='tozero', tickformat=',d')
@@ -30,9 +32,9 @@ def _mark_partial(fig, months):
     for month in months:
         month = pd.Timestamp(month)
         fig.add_shape(type='rect', xref='x', yref='paper', x0=month - pd.Timedelta(days=14),
-                      x1=month + pd.Timedelta(days=14), y0=0, y1=1, fillcolor='#f0efec', line_width=0, layer='below')
+                      x1=month + pd.Timedelta(days=14), y0=0, y1=1, fillcolor=T['paper-3'], line_width=0, layer='below')
         fig.add_annotation(xref='x', yref='paper', x=month, y=1, yanchor='bottom', showarrow=False,
-                           text='Partial month', font=dict(size=11, color='#52514e'))
+                           text='Partial month', font=dict(size=11, color=T['muted']))
 
 
 def monthly_line(monthly, title, period, names=None, partial=()):
@@ -47,13 +49,14 @@ def monthly_line(monthly, title, period, names=None, partial=()):
         name = (names or {}).get(district, f'District {district}')
         fig.add_trace(go.Scatter(
             x=part['offense_month'], y=part['nighttime_offenses'], name=name,
-            mode='lines+markers',
+            mode='lines' if single else 'lines+markers',
             line=dict(width=2, color=SINGLE if single else SERIES[i % 5], dash=DASHES[i % 5]),
-            marker=dict(size=8, symbol=SYMBOLS[i % 5]),
+            marker=dict(size=6, symbol=SYMBOLS[i % 5]),
             hovertemplate=f'{name}: ' + '%{y:,d} nighttime reported offenses<extra></extra>'))
     fig.update_xaxes(title_text='Occurrence month', dtick='M1' if len(monthly['offense_month'].unique()) <= 12
                      else 'M3', tickformat='%b %Y')
     fig = _layout(fig, title, period, 'Nighttime reported offenses (count)')
+    fig.update_xaxes(showgrid=False)
     fig.update_layout(showlegend=len(districts) > 1)
     _mark_partial(fig, partial)
     return fig
@@ -64,7 +67,9 @@ def composition_bar(top, label_column, title, period):
     if top is None or top.empty:
         return None
     rows = top.iloc[::-1]
-    colors = [MUTED if r else SINGLE for r in rows['is_remainder']]
+    top_count = rows.loc[~rows['is_remainder'], 'nighttime_offenses'].max()
+    colors = [CONTEXT if r else SINGLE if c == top_count else SECONDARY
+              for r, c in zip(rows['is_remainder'], rows['nighttime_offenses'])]
     text = [f'{c:,} ({s:.1%})' for c, s in zip(rows['nighttime_offenses'], rows['share'])]
     hover = [(f'{lbl}<br>{c:,} nighttime reported offenses ({s:.1%})'
               + (f'<br>Sum of {n:,} smaller categories' if r else ''))
@@ -75,10 +80,10 @@ def composition_bar(top, label_column, title, period):
                            hovertext=hover, hoverinfo='text'))
     fig.update_xaxes(title_text='Nighttime reported offenses (count)', tickformat=',d',
                      range=[0, max(rows['nighttime_offenses'].max(), 1) * 1.18])
-    fig.update_yaxes(automargin=True)
-    fig.update_layout(title=dict(text=f'{title}<br><sup>{period}</sup>', x=0, font=dict(size=15)),
+    fig.update_yaxes(automargin=True, showgrid=False)
+    fig.update_layout(title=dict(text=_title(title, period), x=0, font=dict(size=15)),
                       height=110 + 32 * len(rows), margin=dict(l=10, r=60, t=70, b=10), showlegend=False,
-                      barcornerradius=4, bargap=0.28)
+                      barcornerradius=2, bargap=0.28)
     return chart_theme(fig)
 
 
@@ -99,14 +104,14 @@ def comparison_panels(table, period, names=None):
                          text=[f'{v:,} / {eligible}' for v in table['Active months']], textposition='outside',
                          cliponaxis=False, hovertemplate='%{y}<br>%{x:,d} active months<extra></extra>'),
                   row=1, col=2)
-    fig.update_yaxes(autorange='reversed', automargin=True)
+    fig.update_yaxes(autorange='reversed', automargin=True, showgrid=False)
     fig.update_xaxes(rangemode='tozero', tickformat=',d')
     fig.update_xaxes(range=[0, max(eligible, 1) * 1.15], row=1, col=2)
-    fig.update_layout(title=dict(text=f'Selected districts on the same evidence<br><sup>{period}</sup>', x=0,
+    fig.update_layout(title=dict(text=_title('Selected districts on the same evidence', period), x=0,
                                  font=dict(size=15)),
                       height=140 + 45 * len(table), margin=dict(l=10, r=40, t=90, b=10), showlegend=False,
-                      barcornerradius=4, bargap=0.3)
-    fig.update_annotations(font=dict(size=13, color='#52514e'))
+                      barcornerradius=2, bargap=0.3)
+    fig.update_annotations(font=dict(size=13, color=T['muted']))
     return chart_theme(fig)
 
 
