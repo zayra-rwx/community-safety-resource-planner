@@ -11,5 +11,5 @@
   "recent_end": "2026-10-31",
   "recent_nighttime_offenses": 25786,
   "checks": "Full-data count, monthly, coverage, category, filter, comparison and recent-period reconciliations passed",
-  "spatial": "Unavailable: approved streetlight GIS input absent"
+  "spatial": "Streetlight proximity is context only and is checked separately (src.streetlights, reports/streetlights/quality.json); not used in any metric"
 }

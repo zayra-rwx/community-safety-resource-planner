@@ -15,13 +15,13 @@ def test_labels_appear_across_page_but_not_in_map_hover():
     label = table['RPT Dist No'].iloc[0]
     code, _area, near = label.split(' · ')
     street = near.removeprefix('near ')
-    assert near.startswith('near ') and street
+    assert street  # 'near <street>', or a place name such as LAX
 
     at.selectbox(key='evidence_select').select(code).run()
     assert not at.exception
     assert any(f'{label} had' in m.value for m in at.markdown)
     charts = [c.proto.spec for c in at.get('plotly_chart')]
-    assert any(f'near {street}' in spec for spec in charts)
+    assert any(near in spec for spec in charts)
     for spec in charts:
         if '"scattermap"' in spec:  # the street may be in the title, never in cell data
             assert '"customdata":[["' not in spec or street not in spec.split('"customdata"')[1].split(']]')[0]

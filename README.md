@@ -103,15 +103,23 @@ so import `RPT Dist No` as text to retain leading zeros.
 | `BUILD_SPEC.md`, `project-start.md`, `members.md` | Project specification, vision and team |
 | `docs/technical-notes.md` | Deployment, metric definitions, backend API and earlier workflow |
 
-## Agent in our workflow
+## Skill and agent in our workflow
 
-We use the `hallmark-streamlit` Claude Code skill, written by teammate Jiatong
+**Skill (design):** we use the `hallmark-streamlit` Claude Code skill, written by teammate Jiatong
 (Thomas) Yin ([github.com/jiatongy-svg/hallmark-streamlit](https://github.com/jiatongy-svg/hallmark-streamlit)),
 a Streamlit port of [Hallmark](https://github.com/Nutlope/hallmark) (Together AI, MIT).
 It lives in [.claude/skills/](.claude/skills/). Our PORTS instructions are in
 [PORTS.md](.claude/skills/hallmark-streamlit/PORTS.md), its audit of the dashboard in
 [docs/agent/hallmark-audit.md](docs/agent/hallmark-audit.md), and what we accepted or
 rejected in [docs/agent/agent-log.md](docs/agent/agent-log.md).
+
+**Agent (data review):** [`refresh-reviewer`](.claude/agents/refresh-reviewer.md) is a Claude Code
+subagent with PORTS instructions. After each monthly data refresh, or when one fails, it runs the
+test suite and the app's load check, gathers exact before/after facts with
+`python -m src.review_refresh`, and writes a plain-language briefing for the planning manager in
+`docs/refresh-reviews/`. It flags unusual changes and diagnoses failures, but it only reports and
+proposes; it never edits code or data. In Claude Code, ask: "use the refresh-reviewer agent on the
+latest refresh".
 
 ## Troubleshooting
 

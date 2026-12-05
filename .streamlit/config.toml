@@ -1,10 +1,34 @@
+# Hallmark Midnight theme. Colours mirror T in src/dashboard/style.py; keep them in step.
 [theme]
-base = "light"
-primaryColor = "#1c5cab"
-backgroundColor = "#f9f9f7"
-secondaryBackgroundColor = "#eef1f6"
-textColor = "#0b0b0b"
-font = "sans-serif"
+base = "dark"
+primaryColor = "#6bcbf7"
+backgroundColor = "#02071d"
+secondaryBackgroundColor = "#071129"
+textColor = "#e7f0f9"
+linkColor = "#e7f0f9"
+borderColor = "#98a9c1"
+showWidgetBorder = true
+codeTextColor = "#bddcf7"
+codeBackgroundColor = "#0f1c37"
+font = "Mona Sans:https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&display=swap, sans-serif"
+headingFont = "Mona Sans:https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&display=swap, sans-serif"
+codeFont = "Mona Sans:https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&display=swap, monospace"
+baseFontSize = 16
+headingFontSizes = ["3.5rem", "2rem", "1.9rem", "1.15rem", "1rem", "0.875rem"]
+headingFontWeights = [300, 300, 300, 500, 500, 500]
+metricValueFontSize = "2rem"
+baseRadius = "0px"
+buttonRadius = "0px"
+dataframeHeaderBackgroundColor = "#0f1c37"
+dataframeHeaderTextColor = "#98a9c1"
+dataframeBorderColor = "#1c2a48"
+chartCategoricalColors = ["#6bcbf7", "#e7f0f9", "#3483ad", "#98a9c1", "#a1cae8"]
+chartSequentialColors = ["#225984", "#2c83b3", "#3fabdc", "#6fd2fc", "#c4f0ff"]
+
+[theme.sidebar]
+backgroundColor = "#071129"
+secondaryBackgroundColor = "#02071d"
+borderColor = "#98a9c1"
 
 [browser]
 gatherUsageStats = false

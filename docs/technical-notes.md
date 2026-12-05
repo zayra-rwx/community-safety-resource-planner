@@ -79,6 +79,11 @@ The portal's CSV export now writes dates as `05/15/2025 02:23:02 PM` instead of 
 original `2025 May 15 02:23:02 PM`. `clean_data.parse_dates` accepts both, trying the
 original format first, so the 2026-10-04 file cleans exactly as before.
 
+After a refresh (or a failed one), run the `refresh-reviewer` agent
+(`.claude/agents/refresh-reviewer.md`) in Claude Code. It runs the tests and the load check,
+gets exact before/after facts from `python -m src.review_refresh --base <before> --head <after>`,
+and writes a briefing to `docs/refresh-reviews/<date>.md`. It reports only.
+
 Run it locally with `python -m src.refresh` (downloads about 180 MB), or with
 `--csv <path>` to test a file you already have.
 

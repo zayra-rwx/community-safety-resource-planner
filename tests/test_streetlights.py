@@ -174,7 +174,11 @@ def test_score_and_ranks_are_identical_without_streetlights(monkeypatch):
     monkeypatch.setattr(lights_view, 'load', lambda: None)
     at, without, _ = overview_and_evidence(code)
     st.cache_resource.clear()
-    pd.testing.assert_frame_equal(with_lights, without)
+    # The table's "No listed light" column is streetlight context and is blank without the data; scores and ranks are not.
+    context = [lights_view.NO_LIGHT_COLUMN]
+    pd.testing.assert_frame_equal(with_lights.drop(columns=context, errors='ignore'),
+                                  without.drop(columns=context, errors='ignore'))
+    assert without[lights_view.NO_LIGHT_COLUMN].isna().all()
     assert any('Streetlight data is unavailable' in i.value for i in at.info)
 
 
@@ -238,14 +242,16 @@ def test_evidence_shows_spots_and_numbers_them_on_the_map():
     assert any('"markers+text"' in s and 'Listed streetlight' in s for s in specs)  # spots and lights together
 
 
-def test_overview_map_streetlight_layers_start_hidden_in_the_legend():
+def test_overview_map_streetlight_layers_start_visible():
     at = AppTest.from_file(APP, default_timeout=300).run()
     assert not at.exception
-    spec = next(c.proto.spec for c in at.get('plotly_chart') if '"scattermap"' in c.proto.spec)
+    # The city map above the tabs has no legend layers; the overview map is the one with streetlights.
+    spec = next(c.proto.spec for c in at.get('plotly_chart')
+                if '"scattermap"' in c.proto.spec and mapping.LEGEND_OFFENSES in c.proto.spec)
     layers = traces(spec)
     assert layers[mapping.LEGEND_OFFENSES].get('visible', True) is True
-    assert layers[mapping.LEGEND_POWERED]['visible'] == 'legendonly'
-    assert layers[mapping.LEGEND_UNKNOWN]['visible'] == 'legendonly'
+    assert layers[mapping.LEGEND_POWERED]['visible'] is True
+    assert layers[mapping.LEGEND_UNKNOWN]['visible'] is True
 
 
 def test_only_energized_counts_as_powered():

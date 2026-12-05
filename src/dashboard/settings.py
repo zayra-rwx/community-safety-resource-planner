@@ -8,6 +8,7 @@ from ..config import (FREQUENCY_WEIGHT, LAT_BOUNDS, LON_BOUNDS, PERSISTENCE_WEIG
 
 APP_TITLE = 'Community Safety Resource Planner: Streetlight Assessment'
 APP_EYEBROW, APP_HEADLINE = APP_TITLE.split(': ')
+HERO_QUESTION = 'Which districts get a lighting assessment first?'
 APP_VERSION = '0.3.0-mvp'
 PURPOSE = ('Compare recurring nighttime reported-offense patterns across LAPD reporting '
            'districts to decide which districts should receive on-site lighting assessments first.')
@@ -34,6 +35,8 @@ DISPLAY_COLUMNS = ['Rank', 'RPT Dist No', 'AREA NAME', 'Priority score', 'Nightt
 COMPACT_COLUMNS = ['Rank', 'RPT Dist No', 'Priority score', 'Nighttime reported offenses', 'Active months']
 RANKED_COLUMNS = DISPLAY_COLUMNS + ['Frequency percentile', 'Persistence percentile',
                                     'Recent period start', 'Recent period end']
+# Well-known places shown instead of 'near <street>' in district labels (display only).
+PLACE_NAMES = {'1494': 'LAX and surroundings'}
 COLUMN_LABELS = {'RPT Dist No': 'Reporting district', 'AREA NAME': 'Area'}
 
 # Categorical filters: (Filters attribute, source column, sidebar label).
@@ -58,6 +61,7 @@ SORT_OPTIONS = {
     'Persistence rate, high to low': ('Persistence rate', False),
     'Recent nighttime offenses, high to low': ('Recent nighttime offenses', False),
     'Valid mapped nighttime offenses, high to low': ('Valid mapped nighttime offenses', False),
+    'Offenses with no listed streetlight within 150 ft, high to low': ('Offenses with no listed light', False),
     'Reporting district, ascending': ('RPT Dist No', True),
 }
 DEFAULT_SORT = 'Original rank (default)'
@@ -114,6 +118,9 @@ ZERO_RULES = [
 ]
 
 LIMITATIONS = [
+    'The priority score separates the busiest districts mainly by nighttime volume: most of them had offenses '
+    'every month, so they share the top persistence rank and earn nearly the same persistence points. Scores '
+    'a point or less apart should be read as close to tied.',
     'Reported offenses are not the same as actual incidents; some offenses are never reported.',
     'Historical date anomalies (records back to 1800), reporting-system changes and reporting delays '
     'limit comparisons; the newest month may be partial and complete months may still receive late reports.',
