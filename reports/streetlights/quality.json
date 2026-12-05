@@ -17,7 +17,7 @@
     "Not BSL Maintained": 1967,
     "(blank)": 1
   },
-  "offenses_measured": 489273,
-  "offenses_with_no_light_within_radius": 49131,
-  "nibrs_source_sha256": "97a8dbadafe60eee4b4d86e99769df3aaa23307d45539283879414f8760b39e5"
+  "offenses_measured": 524277,
+  "offenses_with_no_light_within_radius": 52434,
+  "nibrs_source_sha256": "0126ae774167b9c92b4301efe24b99fca201bab319598d6ba8e5161bf99419f1"
 }

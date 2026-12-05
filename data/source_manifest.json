@@ -1,12 +1,12 @@
 {
   "nibrs": {
     "dataset_id": "k7nn-b2ep",
-    "filename": "LAPD_NIBRS_Offenses_Dataset_20261004.csv",
-    "bytes": 178693032,
-    "sha256": "97a8dbadafe60eee4b4d86e99769df3aaa23307d45539283879414f8760b39e5",
-    "rows": 489955,
-    "source_rows_updated_at": null,
-    "downloaded_at": "2026-10-04"
+    "filename": "LAPD_NIBRS_Offenses_Dataset_20261202.csv",
+    "bytes": 159850084,
+    "sha256": "0126ae774167b9c92b4301efe24b99fca201bab319598d6ba8e5161bf99419f1",
+    "rows": 524994,
+    "source_rows_updated_at": 1795551604,
+    "downloaded_at": "2026-12-02"
   },
   "streetlights": {
     "dataset_id": "twzm-wihy",
