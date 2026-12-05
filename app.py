@@ -222,7 +222,7 @@ def render_map(d, filters, ids, title, period, scope_label, key, lights=None, sp
             light_note += (f' Open 311 streetlight repair requests within ~200 m: {len(open_reports):,}'
                            + (' (capped, busiest areas first)' if capped else '') + '.')
         fig = mapping.map_figure(shown, title, period, lights=nearby, spots=spots, lights_visible=lights_on,
-                                 ui_key=key, height=height, outages=open_reports, zoom_out=zoom_out)
+                                 ui_key=f'{key}:{abs(hash(tuple(ids)))}', height=height, outages=open_reports, zoom_out=zoom_out)
         st.plotly_chart(fig, config={'displaylogo': False}, key=key)
         outside = mapping.view(shown)['outside']
         st.caption(f'{scope_label}. {int(cells["offenses"].sum()):,} mapped nighttime reported offenses in '
@@ -652,7 +652,8 @@ with tabs[1]:
                 st.caption('Places where several nighttime offenses had no listed streetlight nearby, numbered on the '
                            'map above. A place to look on site, not proof that lighting is missing or that it caused '
                            'offenses. The city list covers Bureau of Street Lighting poles only, so airports, ports, '
-                           'freeways and private lots can be lit but unlisted: check the premise column.')
+                           'freeways and private lots can be lit but unlisted: check the premise column. Offenses recorded far '
+                           'outside the district (likely location errors in the LAPD data) are left out of spots.')
 
         fig = charts.monthly_line(ev['monthly'], f'Monthly nighttime reported offenses, {names[active]}', period,
                                   names, partial)
@@ -820,7 +821,9 @@ with tabs[3]:
                 f'nighttime offenses that had no listed light within {RADIUS_FT} ft, up to five, ordered by that count '
                 'and then by months. Labels are the most common street or intersection without block numbers. The '
                 'city list covers Bureau of Street Lighting poles only, so airports, ports, freeways and private lots '
-                'can be lit but unlisted (for example LAX in district 1494).')
+                'can be lit but unlisted (for example LAX in district 1494). Offenses recorded over 1 mile from the '
+                'district centre and over 4 times as far as 90% of its offenses are treated as location errors and '
+                'left out of spots only; they still count everywhere else.')
     with st.expander('Streetlight outage reports (MyLA311)'):
         if outages is None:
             st.markdown('The 311 outage-report files could not be loaded, so the "Open outage" column is blank. '

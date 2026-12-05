@@ -130,6 +130,29 @@ def _mode(series):
     return sorted(counts.index[counts.eq(counts.max())])[0]
 
 
+MISPLACED_MIN_MILES = 1.0
+MISPLACED_SPREAD = 4  # times the distance within which 90% of the district's offenses fall
+
+
+def likely_misplaced(mapped):
+    """Offenses recorded far from the rest of their district: likely location errors in the source.
+
+    Example: two 0182 (Downtown) records at "S Hill St & W 11th St" carry coordinates near Santa Monica.
+    Far away they have no listed light nearby, so they formed a false spot. A record counts as misplaced
+    when it is over MISPLACED_MIN_MILES from its district's median point and over MISPLACED_SPREAD times
+    the district's 90th-percentile distance. Used for spots only; counts and scores keep every record.
+    """
+    from ..streetlights import to_feet
+    district = (mapped['RPT Dist No'].astype(str) if 'RPT Dist No' in mapped
+                else pd.Series('one district', index=mapped.index))
+    lat, lon = mapped['LAT'].astype(float), mapped['LON'].astype(float)
+    centre = pd.DataFrame({'lat': lat, 'lon': lon}).groupby(district.to_numpy()).transform('median')
+    gap = to_feet(lat, lon) - to_feet(centre['lat'], centre['lon'])
+    miles = pd.Series((gap ** 2).sum(axis=1) ** 0.5 / 5280, index=mapped.index)
+    spread = miles.groupby(district.to_numpy()).transform(lambda s: s.quantile(0.9))
+    return miles.gt(MISPLACED_MIN_MILES) & miles.gt(MISPLACED_SPREAD * spread)
+
+
 def assessment_spots(mapped, lights, decimals, top=5, minimum=2):
     """Map cells in a district where several nighttime offenses had no listed light within the radius.
 
@@ -140,6 +163,7 @@ def assessment_spots(mapped, lights, decimals, top=5, minimum=2):
     """
     if lights is None or mapped is None or mapped.empty:
         return None
+    mapped = mapped.loc[~likely_misplaced(mapped)]
     joined = mapped.join(lights.proximity, on='UniqueNIBRNo', how='inner')
     dark = joined.loc[joined[WITHIN].eq(0)]
     if dark.empty:
