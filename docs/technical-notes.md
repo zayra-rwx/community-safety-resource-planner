@@ -104,9 +104,10 @@ Implements the BUILD_SPEC section 5 extension.
   each new NIBRS month; a newer streetlight file is only flagged in its summary.
 - **Measures:** for each offense with valid coordinates, the nearest-light distance
   and the count of lights within 150 ft (inclusive), from a `scipy` KD-tree.
-  District Evidence and Compare Districts summarize the selected mapped nighttime
-  offenses: share with no listed light within 150 ft and median distance. The
-  District Evidence map can show the lights as a grey layer.
+  The Overview table and Compare count, per district, the selected mapped nighttime
+  offenses with no listed light within 150 ft; District Evidence shows that share and
+  the median distance ("typical distance"). The maps show listed lights as layers:
+  powered (city record "Energized") in yellow, power unknown in grey.
 - **Distance method:** BUILD_SPEC names EPSG:2229. To avoid a GIS dependency we use
   a local planar projection in US survey feet centred on 34.05, -118.25. Its scale
   error across the city is under 0.4% (under 1 ft at 150 ft).
@@ -168,6 +169,10 @@ Display-only context, like the streetlight data: it never enters the score or ra
   **−118.9–−117.5**. Missing, nonnumeric, zero or outside-box values fail. These
   offenses still contribute to district metrics; they cannot enter map/spatial
   inputs. The box is a screening check, not a verified city boundary.
+- **On-screen words for these terms:** persistence is shown as "regularity" (score part)
+  and "% of months with offenses"; active months as "months with offenses"; eligible
+  months as "months in the period"; eligible districts as "districts that match your
+  filters". The definitions below are unchanged.
 - Geographic unit: `RPT Dist No`; persistence unit: calendar month. Monthly
   outputs include zero-count months, including partial months intersecting the
   selected interval. Eligible months are the number of those calendar months;

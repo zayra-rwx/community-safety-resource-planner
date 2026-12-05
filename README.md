@@ -36,11 +36,14 @@ reduce them.
 
 - **Streetlights are context, not condition.** Streetlight locations come from the
   City of LA [STLIGHT dataset](https://data.lacity.org/d/twzm-wihy) (222,137 listed
-  lights). It has no outage, brightness or working/not-working field. Distances are
-  measured from LAPD hundred-block points, and streetlight measures never enter
-  the priority score; rankings use reported-offense frequency and persistence only.
+  lights). It has no outage, brightness or working/not-working field. Open outage
+  reports come from [MyLA311](https://data.lacity.org/d/2cy6-i7zn) (2026 requests only:
+  late-March to December 2025 requests are published without a location) and show
+  where people reported a problem, not every outage. Distances are measured from LAPD
+  hundred-block points. Neither enters the priority score; rankings use reported-offense
+  volume and regularity (months with offenses) only.
 - Reported offenses are not all actual offenses, and recent months can still receive
-  late reports. The newest month is partial.
+  late reports. The newest month is partial, so the default view leaves it out.
 - No verified district population exists, so no population-adjusted rates are shown.
 - Some locations are approximate, and some two-digit district codes are area-level
   entries ranked as recorded.
@@ -65,7 +68,9 @@ python -m venv .venv
 
 The app opens at http://localhost:8501. It needs only three committed files:
 `data/processed/lapd_nibrs_offenses.parquet`, `reports/phase2/data_quality.json`
-and `reports/phase2/data_dictionary.csv`. The raw CSV is not needed to run it.
+and `reports/phase2/data_dictionary.csv`. The raw CSV is not needed to run it. The
+streetlight and 311 files in `data/processed/` and `reports/` are optional: without
+them the app shows blanks for those columns and everything else works.
 
 ## Dashboard views
 
@@ -79,17 +84,20 @@ chosen in the sidebar. The data-scope numbers above and the saved reports use th
   list within 150 ft) and **Open outage** (offenses within 150 ft of a streetlight
   repair request still open in MyLA311; 2026 requests only, see
   [technical notes](docs/technical-notes.md)).
-- **District Evidence:** one district's monthly counts, persistence, offense and
-  premise composition, how many offenses have no listed streetlight within 150 ft,
-  a map of offenses with nearby streetlights, and **spots to check on site**: the
+- **District Evidence:** one district's rank, score breakdown (volume and regularity
+  points), monthly counts, months with offenses, offense and premise composition,
+  the share of offenses with no listed light or an open outage report within 150 ft,
+  a map with streetlight and outage layers, and **spots to check on site**: the
   ~100 m areas with the most nighttime offenses and no listed streetlight within
   150 ft, numbered on the map. Spots show their most common premise, because
   airports, ports, freeways and private lots have their own lighting that the city
-  list does not include (LAX tops district 1494 for this reason).
-- **Compare Districts:** 2 to 5 districts on the same evidence, with original ranks
-  and the same streetlight figures.
+  list does not include (district 1494 is labelled "LAX and surroundings" for this
+  reason). Offenses recorded far outside their district (likely location errors)
+  are left out of spots.
+- **Compare Districts:** 2 to 5 districts with the Overview's columns plus months with
+  offenses, side-by-side charts and monthly lines. Ranks match the Overview.
 - **Methods and Data Quality:** limitations, how zeros are handled, definitions,
-  the full-source audit and data provenance.
+  streetlight and 311 methods, and technical details (source audit, files, load checks).
 
 District labels such as `0182 · Central · near S Flower St` combine the official
 code and LAPD area with the most common street recorded in that district. The street
@@ -103,7 +111,10 @@ so import `RPT Dist No` as text to retain leading zeros.
 | --- | --- |
 | `app.py` | Streamlit UI and session state |
 | `src/analysis.py`, `src/clean_data.py`, `src/config.py`, `src/validate_phase2.py` | Backend: cleaning, metrics, validation |
+| `src/streetlights.py`, `src/outages.py` | Streetlight and MyLA311 outage data: download, checks, distances to offenses |
+| `src/refresh.py`, `src/review_refresh.py` | Monthly data refresh and the facts for its reviewer agent |
 | `src/dashboard/` | Adapters, charts, map, export, loading, validation, settings and styling |
+| `assets/` | Favicon |
 | `.streamlit/config.toml` | Theme and app settings |
 | `tests/` | Backend, label and app tests |
 | `data/processed/`, `reports/phase2/` | Canonical data, quality report, dictionary and validation evidence |
