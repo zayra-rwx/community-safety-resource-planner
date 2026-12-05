@@ -296,7 +296,7 @@ st.session_state['_bounds'] = bounds
 init_state(bounds)
 
 data_through = pd.Timestamp(meta['data_through']) if meta['data_through'] else None
-style.facts(([('Data through', adapters.fmt_date(data_through))] if data_through else [])
+style.facts(([('Data available through', adapters.fmt_date(data_through))] if data_through else [])
             + [('Nighttime is', '18:00 to 05:59, midnight included')])
 
 # ------------------------------------------------------------------ sidebar filters
@@ -433,7 +433,10 @@ with hero:
     h4.metric(f"Districts with offenses every month, of {k['districts']:,}", fmt_int(head['every_month']),
               help='So many districts have offenses every month that regularity barely separates the busiest '
                    'ones; volume decides most of the order.')
-    st.caption(f"{period}. Totals cover the {len(E):,} districts that match your filters; "
+    # Say why the view can end before the newest data: the default leaves out the partial last month.
+    newer = (f' (data runs to {adapters.fmt_date(data_through)}; set the end date to include the partial month)'
+             if dates_ok and data_through is not None and pd.Timestamp(interval[1]) < data_through.normalize() else '')
+    st.caption(f"{period}{newer}. Totals cover the {len(E):,} districts that match your filters; "
                f"{charts.percent(k['coverage'])} of their offenses are mapped.",
                help=f'{settings.ELIGIBLE_HELP} Districts need offenses in at least {min_active} month(s). The '
                     "table's Show setting doesn't change the totals.")

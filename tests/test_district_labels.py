@@ -64,3 +64,15 @@ def test_default_period_is_the_last_twelve_complete_months():
     # Less than twelve complete months of data: open on everything.
     assert filtering.default_period((low, date(2025, 6, 10))) == (low, date(2025, 6, 10))
     assert filtering.default_period(None) is None
+
+
+def test_header_says_why_the_view_ends_before_the_newest_data():
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / 'app.py'), default_timeout=300).run()
+    assert not at.exception
+    header = next(c.value for c in at.caption if 'Totals cover' in c.value)
+    assert 'data runs to' in header and 'partial month' in header
+    at.date_input(key='end').set_value(at.date_input(key='end').max).run()  # include the newest data
+    header = next(c.value for c in at.caption if 'Totals cover' in c.value)
+    assert 'data runs to' not in header
