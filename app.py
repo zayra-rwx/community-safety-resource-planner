@@ -556,7 +556,10 @@ with tabs[0]:
             'months had any). Points come from rank among all districts: the busiest district gets all 60 volume '
             'points. Many districts had offenses every month and tie on regularity, so a perfect record earns about '
             '28 of the 40. Among the busiest districts, volume decides most of the order. District Evidence shows '
-            'the breakdown for one district.')
+            'the breakdown for one district.\n\n'
+            '**Why streetlights are not in the score:** most listed lights (the grey dots) have no recorded power '
+            'status, so status cannot separate districts. The on-site assessment is what checks it. Open outage '
+            'reports, where people said a light is out, are in the table to sort by.')
         if not T.empty:
             parts = T.apply(adapters.score_parts, axis=1, result_type='expand')
             breakdown = display_frame(T, ['Rank', 'RPT Dist No', 'Priority score']).assign(
