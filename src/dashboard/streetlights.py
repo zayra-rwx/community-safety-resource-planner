@@ -90,6 +90,11 @@ def lights_near_offenses(lights, cells, decimals, reach=NEAR_CELLS, cap=MAX_MAP_
     """
     if lights is None or cells is None or cells.empty:
         return None
+    return points_near_cells(lights.points, cells, decimals, reach, cap, tiebreak='SLID')
+
+
+def points_near_cells(points, cells, decimals, reach=NEAR_CELLS, cap=MAX_MAP_LIGHTS, tiebreak=None):
+    """Rows of ``points`` (lat/lon) within ``reach`` map cells of any offense cell, busiest cells first."""
     scale = 10 ** decimals
     cell_lat = (cells['lat'].astype(float) * scale).round().astype('int64').to_numpy()
     cell_lon = (cells['lon'].astype(float) * scale).round().astype('int64').to_numpy()
@@ -100,10 +105,11 @@ def lights_near_offenses(lights, cells, decimals, reach=NEAR_CELLS, cap=MAX_MAP_
         'lon_i': [lo + j for lo in cell_lon for _ in offsets for j in offsets],
         'priority': [w for w in weight for _ in offsets for _ in offsets],
     }).groupby(['lat_i', 'lon_i'], as_index=False)['priority'].max()
-    p = lights.points
+    p = points
     keyed = p.assign(lat_i=(p['lat'] * scale).round().astype('int64'), lon_i=(p['lon'] * scale).round().astype('int64'))
     shown = keyed.merge(near, on=['lat_i', 'lon_i'], how='inner')
-    shown = shown.sort_values(['priority', 'SLID'], ascending=[False, True]).head(cap)
+    order = ['priority'] + ([tiebreak] if tiebreak else [])
+    shown = shown.sort_values(order, ascending=[False] + [True] * (len(order) - 1), kind='stable').head(cap)
     return shown.drop(columns=['lat_i', 'lon_i', 'priority'])
 
 

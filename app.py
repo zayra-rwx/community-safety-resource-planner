@@ -194,7 +194,7 @@ def display_frame(frame, columns):
     return out
 
 
-def render_map(d, filters, ids, title, period, scope_label, key, lights=None, spots=None, lights_on=True,
+def render_map(d, filters, ids, title, period, scope_label, key, lights=None, spots=None, lights_on=True, zoom_out=0.0,
                height=480):
     """Map is isolated: any failure leaves metrics/tables/export usable.
 
@@ -216,8 +216,13 @@ def render_map(d, filters, ids, title, period, scope_label, key, lights=None, sp
             light_note = (f" Streetlights within ~200 m: {int(power.ne('Unknown').sum()):,} powered (city record, "
                           f"not an outage check), {int(power.eq('Unknown').sum()):,} power unknown"
                           + (' (capped, busiest areas first)' if capped else '') + '; source: City of LA STLIGHT.')
+        open_reports = outages_view.reports_near_offenses(outages, shown, settings.MAP_DECIMALS)
+        if open_reports is not None:
+            capped = len(open_reports) >= outages_view.MAX_MAP_REPORTS
+            light_note += (f' Open 311 streetlight repair requests within ~200 m: {len(open_reports):,}'
+                           + (' (capped, busiest areas first)' if capped else '') + '.')
         fig = mapping.map_figure(shown, title, period, lights=nearby, spots=spots, lights_visible=lights_on,
-                                 ui_key=key, height=height)
+                                 ui_key=key, height=height, outages=open_reports, zoom_out=zoom_out)
         st.plotly_chart(fig, config={'displaylogo': False}, key=key)
         outside = mapping.view(shown)['outside']
         st.caption(f'{scope_label}. {int(cells["offenses"].sum()):,} mapped nighttime reported offenses in '
@@ -540,7 +545,7 @@ with tabs[0]:
         elif dates_ok:
             render_map(d, filters, adapters.scope_ids(T), '',
                        period, f'Map scope: the {len(T):,} districts in the table', key='map_overview',
-                       lights=lights, height=560)
+                       lights=lights, height=560, zoom_out=0.6)
 
     score_col, quality_col = st.columns(2, gap='medium')
     with score_col.expander('How the priority score works'):

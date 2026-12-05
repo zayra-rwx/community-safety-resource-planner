@@ -88,17 +88,21 @@ LEGEND_OFFENSES = 'Nighttime offenses (~100 m cells)'
 LEGEND_POWERED = 'Light listed, powered (city record)'
 LEGEND_UNKNOWN = 'Light listed, power unknown'
 LEGEND_SPOTS = 'Spots to check'
+LEGEND_OUTAGES = 'Open outage report (311)'
+OUTAGE_COLOR = '#ff4d6d'  # red-pink: reads as "out", distinct from yellow/grey lights, blue offenses, orange spots
+COLORBAR_ROOM = 52  # px under the map for the horizontal offense colorbar
 
 
 def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True, lights_visible=True, ui_key=None,
-               height=480):
+               height=480, outages=None, zoom_out=0.0):
     """Plotly map of generalized cells; returns None for an empty layer.
 
     Every layer has a legend entry, and the legend is the layer control: click to hide or show,
     double-click to isolate. ``lights`` (optional) adds listed streetlights beneath the offenses:
     unknown power in grey, powered (city record "Energized") in yellow; they start hidden when
     ``lights_visible`` is False. ``spots`` (optional) adds numbered orange markers for the
-    spots-to-check table. ``ui_key`` keeps the user's legend choices when the app redraws the map.
+    spots-to-check table. ``outages`` (optional) adds open MyLA311 streetlight repair requests in
+    red. ``ui_key`` keeps the user's legend choices when the app redraws the map.
     """
     if cells.empty:
         return None
@@ -120,6 +124,17 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
                               'Lamp: %{customdata[2]}<br><span style="font-size:11px">City status code: '
                               '%{customdata[3]}</span><extra></extra>',
                 marker=dict(size=size, color=color, opacity=opacity), showlegend=True))
+    if outages is not None and not outages.empty:
+        # Beneath the offenses: thousands of reports drawn on top would hide the offense cells.
+        dates = pd.to_datetime(outages['created'])
+        reported = [f'moved into 311 on {d:%b} {d.day}, {d.year} (original date not published)' if bulk
+                    else f'{d:%b} {d.day}, {d.year}' for d, bulk in zip(dates, outages['bulk_import'])]
+        fig.add_trace(go.Scattermap(
+            lat=outages['lat'], lon=outages['lon'], mode='markers', name=LEGEND_OUTAGES, uid='outages',
+            legendrank=5, showlegend=True, customdata=list(zip(reported, outages['status'].fillna('Open'))),
+            hovertemplate='<b>Open streetlight repair request</b> (MyLA311)<br>Reported: %{customdata[0]}<br>'
+                          'Status: %{customdata[1]}<extra></extra>',
+            marker=dict(size=5, color=OUTAGE_COLOR, opacity=0.7)))
     hover = ('<b>%{customdata[0]:,} nighttime reported offenses</b> (approximate cell)<br>'
              'Reporting district(s): %{customdata[1]}<br>'
              'Months with records: %{customdata[2]} to %{customdata[3]}<br>'
@@ -133,8 +148,11 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
             lat=cells['lat'], lon=cells['lon'], mode='markers', customdata=custom, hovertemplate=hover,
             name=LEGEND_OFFENSES, uid='offenses', legendrank=1, showlegend=True,
             marker=dict(size=size, color=cells['offenses'], colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)],
-                        opacity=0.75, colorbar=dict(title=dict(text='Offenses', font=dict(size=11, color=T['muted'])), tickfont=dict(size=11, color=T['muted']),
-                                      outlinewidth=0, thickness=14, x=0.915, xanchor='left'))))
+                        # Horizontal, under the map: a side colorbar took ~70 px and clipped the map's right edge.
+                        opacity=0.75, colorbar=dict(
+                            orientation='h', x=0, xanchor='left', y=-0.015, yanchor='top', len=0.7, thickness=10,
+                            title=dict(text='Offenses per cell', side='top', font=dict(size=11, color=T['muted'])),
+                            tickfont=dict(size=11, color=T['muted']), outlinewidth=0))))
     if spots is not None and not spots.empty:
         # Numbered markers only; street names stay in the table, never in map hover (BUILD_SPEC section 10).
         fig.add_trace(go.Scattermap(
@@ -148,9 +166,10 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
     opening = view(cells)
     fig.update_layout(
         title=dict(text=title, x=0, font=dict(size=15)),
-        map=dict(style='carto-darkmatter', zoom=opening['zoom'], center=dict(lat=opening['lat'], lon=opening['lon']),
-                 domain=dict(x=[0, 0.9], y=[0, 1])),
-        margin=dict(l=0, r=0, t=40 if title else 4, b=0), height=height, uirevision=ui_key,
+        map=dict(style='carto-darkmatter', zoom=opening['zoom'] - zoom_out, center=dict(lat=opening['lat'], lon=opening['lon']),
+                 domain=dict(x=[0, 1], y=[0, 1])),
+        margin=dict(l=0, r=0, t=40 if title else 4, b=COLORBAR_ROOM if show_offenses else 0),
+        height=height + (COLORBAR_ROOM if show_offenses else 0), uirevision=ui_key,
         legend=dict(orientation='v', x=0.01, y=0.99, xanchor='left', yanchor='top', bgcolor=T['paper-3'],
                     bordercolor=T['rule-2'], borderwidth=1, font=dict(size=12, color=T['ink']), itemclick='toggle', itemsizing='constant',
                     itemdoubleclick='toggleothers', title=dict(text='Layers (click to show or hide)', font=dict(size=11, color=T['muted']))),

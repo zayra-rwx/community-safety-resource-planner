@@ -113,3 +113,17 @@ def test_refresh_stops_when_the_311_recount_also_fails(monkeypatch):
     monkeypatch.setattr(refresh, 'run', always_fails)
     with pytest.raises(refresh.RefreshError, match='offenses-only'):
         refresh.refresh_outages()
+
+
+def test_open_reports_are_a_map_layer_that_starts_visible():
+    import json
+    from src.dashboard import mapping
+    at = AppTest.from_file(APP, default_timeout=300).run()
+    assert not at.exception
+    spec = next(c.proto.spec for c in at.get('plotly_chart')
+                if '"scattermap"' in c.proto.spec and mapping.LEGEND_OFFENSES in c.proto.spec)
+    fig = json.loads(spec)
+    layers = {t.get('name'): t for t in fig['data']}
+    assert layers[mapping.LEGEND_OUTAGES].get('visible', True) is True
+    assert 'casenumber' not in spec and 'Open streetlight repair request' in spec
+    assert fig['layout']['map']['domain']['x'] == [0, 1]  # colorbar sits under the map, not beside it
