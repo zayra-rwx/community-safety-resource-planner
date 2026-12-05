@@ -8,6 +8,7 @@ presentation adapters in ``src.dashboard``.
 """
 import logging
 from dataclasses import astuple
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -23,7 +24,8 @@ from src.streetlights import LIGHTS, PROXIMITY, QUALITY as LIGHTS_QUALITY, RADIU
 from src.dashboard.validation import DataError
 
 log = logging.getLogger('dashboard')
-st.set_page_config(page_title='Streetlight Assessment Planner', page_icon=':material/lightbulb:', layout='wide')
+st.set_page_config(page_title='Streetlight Assessment Planner', layout='wide',
+                   page_icon=str(Path(__file__).resolve().parent / 'assets' / 'favicon.png'))
 style.inject()
 
 NON_DISTRICT = [f for f in settings.CATEGORY_FILTERS if f[0] != 'districts']
