@@ -148,10 +148,10 @@ def table_config():
         'Recent nighttime offenses': st.column_config.NumberColumn('Recent', format='localized', width=60, help='Recent nighttime offenses: latest up to three complete months'),
         'Valid mapped nighttime offenses': st.column_config.NumberColumn('Mapped', format='localized', width=64, help='Valid mapped nighttime offenses'),
         lights_view.NO_LIGHT_COLUMN: st.column_config.NumberColumn(
-            'No light', format='localized', width=62,
+            'No listed light', format='localized', width=100,
             help=f'Mapped nighttime offenses with no listed streetlight within {RADIUS_FT} ft (city STLIGHT list). '
                  'Context only: not part of the score, and not proof that a place is unlit.'),
-        'Trend': st.column_config.LineChartColumn('Trend', width=64, y_min=0,
+        'Trend': st.column_config.LineChartColumn('Trend', width=52, y_min=0,
                                                  help='Nighttime reported offenses per month in the period; the '
                                                       'last month may be partial.'),
         'Frequency percentile': st.column_config.NumberColumn(format='%.4f'),
@@ -348,7 +348,7 @@ min_active = clamped or 1
 
 # ------------------------------------------------------------------ scopes
 E = adapters.eligible_scope(universe, filters.districts, min_active) if dates_ok else universe.iloc[:0]
-# Streetlight context per district, for the table's "No light" column and sort; never enters the score.
+# Streetlight context per district, for the table's "No listed light" column and sort; never enters the score.
 def _lights_scope():
     mapped = adapters.mapped_records(d, filters, tuple(E['RPT Dist No']))
     return lights_view.no_light_counts(mapped, lights), lights_view.offense_summary(mapped, lights)
@@ -427,7 +427,7 @@ with tabs[0]:
     top_n = st.session_state['top_n']
     T = adapters.overview_rows(E, top_n, st.session_state['sort'])
     st.session_state['_t_order'] = list(T['RPT Dist No'])
-    table_col, map_col = st.columns([2, 1], gap='medium')
+    table_col, map_col = st.columns([5, 3], gap='medium')
 
     with table_col:
         shown = 'all' if top_n == 'All' else f'top {top_n}'
@@ -466,6 +466,13 @@ with tabs[0]:
             st.dataframe(shown_frame, hide_index=True, column_config=table_config(),
                          on_select=lambda: on_table_select(key), selection_mode='single-cell', key=key,
                          selection_default={'selection': {'cells': [(r, 'RPT Dist No') for r in rows]}})
+            if lights is not None:
+                st.caption(f'**No listed light:** offenses with no streetlight on the city list within {RADIUS_FT} ft. '
+                           '**Power unknown** (grey on the map): a light is listed, but the city record does not say '
+                           'whether it has power. Neither tells you if a light is on.')
+            if lights is not None and '1494' in set(T['RPT Dist No']):
+                st.caption('LAX (1494): the airport runs its own lighting, which is not on the city list. Its high '
+                           '"No listed light" count does not mean the area is dark.')
             if settings.SORT_OPTIONS[sort_label][0] == lights_view.NO_LIGHT_COLUMN:
                 st.caption('Sorted by offenses with no listed streetlight nearby. The city list covers Bureau of '
                            'Street Lighting poles only: airports, ports, freeways and private lots can be lit but '
@@ -492,17 +499,17 @@ with tabs[0]:
                              width='stretch')
 
     with map_col:
-        st.subheader('Where these offenses are')
         active = st.session_state['active_district']
+        st.subheader(f'Where offenses are in {names[active]}' if active else 'Where offenses are in the listed districts')
         if active:
             render_map(d, filters, (active,), '', period,
                        f'Map focus: selected district {names[active]} (may be outside the table). '
                        'Clear the selection to return to the table districts', key='map_overview',
-                       lights=lights, lights_on=False, height=560)
+                       lights=lights, height=560)
         elif dates_ok:
             render_map(d, filters, adapters.scope_ids(T), '',
                        period, f'Map scope: the {len(T):,} districts in the table', key='map_overview',
-                       lights=lights, lights_on=False, height=560)
+                       lights=lights, height=560)
 
     score_col, quality_col = st.columns(2, gap='medium')
     with score_col.expander('How the priority score works'):
@@ -662,7 +669,7 @@ with tabs[2]:
                             'not part of the score)')
                 st.dataframe(near.rename(columns={'RPT Dist No': 'Reporting district'}), hide_index=True,
                              column_config={
-                                 f'No light within {RADIUS_FT} ft': st.column_config.NumberColumn(format='percent'),
+                                 f'No listed light within {RADIUS_FT} ft': st.column_config.NumberColumn(format='percent'),
                                  'Median feet to nearest light': st.column_config.NumberColumn(format='%.0f ft')})
             fig = charts.comparison_panels(table, period, names)
             show_chart(fig, 'No comparison data.', 'chart_compare_panels')

@@ -85,8 +85,8 @@ def view(cells, share=VIEW_SHARE):
 
 
 LEGEND_OFFENSES = 'Nighttime offenses (~100 m cells)'
-LEGEND_POWERED = 'Streetlights: powered (city record)'
-LEGEND_UNKNOWN = 'Streetlights: power unknown'
+LEGEND_POWERED = 'Light listed, powered (city record)'
+LEGEND_UNKNOWN = 'Light listed, power unknown'
 LEGEND_SPOTS = 'Spots to check'
 
 

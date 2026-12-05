@@ -35,6 +35,8 @@ DISPLAY_COLUMNS = ['Rank', 'RPT Dist No', 'AREA NAME', 'Priority score', 'Nightt
 COMPACT_COLUMNS = ['Rank', 'RPT Dist No', 'Priority score', 'Nighttime reported offenses', 'Active months']
 RANKED_COLUMNS = DISPLAY_COLUMNS + ['Frequency percentile', 'Persistence percentile',
                                     'Recent period start', 'Recent period end']
+# Well-known places shown instead of 'near <street>' in district labels (display only).
+PLACE_NAMES = {'1494': 'LAX and surroundings'}
 COLUMN_LABELS = {'RPT Dist No': 'Reporting district', 'AREA NAME': 'Area'}
 
 # Categorical filters: (Filters attribute, source column, sidebar label).

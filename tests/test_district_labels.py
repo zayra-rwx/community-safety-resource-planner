@@ -25,6 +25,7 @@ def test_label_formats():
     assert adapters.district_label('0182', 'Central', 1, 'S Figueroa St') == '0182 · Central · near S Figueroa St (rank 1)'
     assert adapters.district_label('06', 'Hollywood') == '06 · Hollywood · area-level code'
     assert adapters.district_label('0102', None) == '0102 · Unknown'
+    assert adapters.district_label('1494', 'Pacific', street='World Way') == '1494 · Pacific · LAX and surroundings'
 
 
 def test_street_labels_stay_out_of_map_and_export():

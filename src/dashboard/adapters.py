@@ -98,7 +98,8 @@ def area_label(value):
 def district_label(code, area, rank=None, street=None):
     """'0182 · Central · near S Figueroa St (rank 1)'; two-digit codes are flagged as area-level (AUDIT-ZAYRA-02)."""
     level = ' · area-level code' if len(str(code)) < 4 else ''
-    near = f' · near {street}' if street else ''
+    place = settings.PLACE_NAMES.get(str(code)) or (f'near {street}' if street else '')
+    near = f' · {place}' if place else ''
     ranked = f' (rank {int(rank):,})' if rank is not None and not pd.isna(rank) else ''
     return f'{code} · {area_label(area)}{level}{near}{ranked}'
 

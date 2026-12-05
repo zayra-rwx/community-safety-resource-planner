@@ -76,7 +76,7 @@ def summary_columns(d, filters, district_ids, lights, mapped_records):
     for district in district_ids:
         s = offense_summary(mapped_records(d, filters, (district,)), lights)
         rows.append({'RPT Dist No': district,
-                     f'No light within {RADIUS_FT} ft': s['no_light_share'] if s else None,
+                     f'No listed light within {RADIUS_FT} ft': s['no_light_share'] if s else None,
                      'Median feet to nearest light': s['median_ft'] if s else None})
     return pd.DataFrame(rows)
 
