@@ -79,7 +79,7 @@ def test_percent_never_rounds_to_a_false_100_and_dates_have_one_format():
 
 
 def test_evidence_shows_open_outages_and_compare_matches_the_overview_columns(evidence_app):
-    assert any(m.label == 'Open outage within 150 ft' for m in evidence_app.metric)
+    assert any(m.label == 'Open outage' for m in evidence_app.metric)
     compare = next(df.value for df in evidence_app.dataframe
                    if 'Active months' in df.value.columns and 'Offenses near an open outage report' in df.value.columns)
     assert list(compare.columns) == settings.COMPACT_COLUMNS + ['Active months', 'Offenses with no listed light',
