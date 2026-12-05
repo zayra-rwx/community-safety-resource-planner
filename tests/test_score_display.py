@@ -35,9 +35,9 @@ def test_sentence_explains_shared_top_persistence_rank():
     r = row(**{'Frequency percentile': 1.0, 'Persistence percentile': 0.692, 'Priority score': 87.68,
                'Active months': 21, 'Eligible months': 21})
     text = adapters.score_sentence(r)
-    assert '**Score 87.7**' in text and '**60.0** of 60' in text and '**27.7** of 40' in text
-    assert 'share the top persistence rank' in text
-    assert 'share the top' not in adapters.score_sentence(row())
+    assert '**Score 87.68**' in text and '**60.00** of 60' in text and '**27.68** of 40' in text
+    assert 'tie on regularity' in text
+    assert 'tie on regularity' not in adapters.score_sentence(row())
 
 
 @pytest.fixture(scope='module')
@@ -65,6 +65,22 @@ def test_overview_table_is_compact_until_all_columns_is_on():
 
 def test_evidence_leads_with_four_figures_and_a_score_breakdown(evidence_app):
     labels = [m.label for m in evidence_app.metric]
-    assert labels[4:8] == ['Original rank', 'Priority score', 'Nighttime reported offenses', 'Active months']
+    assert labels[3:7] == ['Rank', 'Priority score', 'Nighttime reported offenses', 'Months with offenses']
     assert any(m.value.startswith('**Score ') for m in evidence_app.markdown)
-    assert any('Nighttime volume' in c.proto.spec for c in evidence_app.get('plotly_chart'))
+    assert any('Regularity' in c.proto.spec for c in evidence_app.get('plotly_chart'))
+
+
+def test_percent_never_rounds_to_a_false_100_and_dates_have_one_format():
+    from src.dashboard import charts
+    assert charts.percent(0.9997) == '99.97%' and charts.percent(1.0) == '100.0%' and charts.percent(0.5) == '50.0%'
+    assert charts.percent(0.0003) == '0.03%' and charts.percent(None) == 'N/A'
+    assert adapters.fmt_date('2025-11-01') == 'Nov 1, 2025'
+    assert adapters.period_label(pd.Timestamp('2025-11-01'), pd.Timestamp('2026-10-31')) == 'Nov 1, 2025 to Oct 31, 2026'
+
+
+def test_evidence_shows_open_outages_and_compare_matches_the_overview_columns(evidence_app):
+    assert any(m.label == 'Open outage within 150 ft' for m in evidence_app.metric)
+    compare = next(df.value for df in evidence_app.dataframe
+                   if 'Active months' in df.value.columns and 'Offenses near an open outage report' in df.value.columns)
+    assert list(compare.columns) == settings.COMPACT_COLUMNS + ['Active months', 'Offenses with no listed light',
+                                                                'Offenses near an open outage report']

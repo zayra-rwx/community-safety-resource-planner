@@ -15,8 +15,8 @@ PURPOSE = ('Compare recurring nighttime reported-offense patterns across LAPD re
 WARNING_TEXT = ('Reported-offense patterns and mapped streetlights identify places for further '
                 'assessment. They do not establish that lighting conditions caused offenses or that '
                 'additional lighting will reduce them.')
-STREETLIGHT_TEXT = ('Streetlights (City of LA STLIGHT) are shown as context in District Evidence and Compare. '
-                    'The data lists where lights are, not whether they work.')
+STREETLIGHT_TEXT = ('Listed streetlights (City of LA) and open 311 outage reports are shown beside the score, '
+                    'never in it. The light list says where lights are, not whether they work.')
 NIGHT_DEFINITION = ('Nighttime = recorded occurrence time 18:00 through 05:59 (valid HHMM only). '
                     'Recorded midnight (0000) is included and flagged separately.')
 
@@ -43,9 +43,9 @@ COLUMN_LABELS = {'RPT Dist No': 'Reporting district', 'AREA NAME': 'Area'}
 CATEGORY_FILTERS = [
     ('areas', 'AREA NAME', 'Areas'),
     ('districts', 'RPT Dist No', 'Reporting districts'),
-    ('codes', 'NIBR Code', 'NIBR offense codes'),
+    ('codes', 'NIBR Code', 'Offense codes'),
     ('descriptions', 'NIBR Description', 'Offense descriptions'),
-    ('crime_against', 'Crime Against', 'Crime against'),
+    ('crime_against', 'Crime Against', 'Crime against (person, property or society)'),
     ('premises', 'Premise Desc', 'Premises'),
 ]
 
@@ -54,18 +54,19 @@ DEFAULT_TOP_N = '10'
 DEFAULT_MIN_ACTIVE = 1
 
 # Table sorts reorder T only; they never change membership, scores or ranks.
+# Labels use the same words as the table's column headers.
 SORT_OPTIONS = {
-    'Original rank (default)': ('Rank', True),
-    'Priority score, high to low': ('Priority score', False),
-    'Nighttime reported offenses, high to low': ('Nighttime reported offenses', False),
-    'Persistence rate, high to low': ('Persistence rate', False),
-    'Recent nighttime offenses, high to low': ('Recent nighttime offenses', False),
-    'Valid mapped nighttime offenses, high to low': ('Valid mapped nighttime offenses', False),
-    'Offenses with no listed streetlight within 150 ft, high to low': ('Offenses with no listed light', False),
-    'Offenses near an open outage report, high to low': ('Offenses near an open outage report', False),
+    'Rank (default)': ('Rank', True),
+    'Score, high to low': ('Priority score', False),
+    'Nighttime offenses, high to low': ('Nighttime reported offenses', False),
+    '% of months with offenses, high to low': ('Persistence rate', False),
+    'Recent offenses, high to low': ('Recent nighttime offenses', False),
+    'Mapped offenses, high to low': ('Valid mapped nighttime offenses', False),
+    'No listed light, high to low': ('Offenses with no listed light', False),
+    'Open outage, high to low': ('Offenses near an open outage report', False),
     'Reporting district, ascending': ('RPT Dist No', True),
 }
-DEFAULT_SORT = 'Original rank (default)'
+DEFAULT_SORT = 'Rank (default)'
 
 COMPARE_MIN, COMPARE_MAX = 2, 5
 TOP_CATEGORIES = 10
@@ -89,9 +90,9 @@ COORDINATE_RULE = (f'Valid coordinates: latitude {LAT_BOUNDS[0]} to {LAT_BOUNDS[
 
 DISTRICT_CODE_SHORT = ('First two digits of a district code are the LAPD area. "Near" is the most common street '
                        'recorded there, not an official name.')
-ELIGIBLE_HELP = ('Eligible districts pass your filters and minimum active months. Eligible months are all calendar '
-                 'months in the selected period. Persistence is the share of those months with at least one '
-                 'nighttime reported offense.')
+ELIGIBLE_HELP = ('Totals count the districts that match your filters and minimum months. "Months in the period" '
+                 'are the calendar months in the selected dates; "% of months with offenses" is the share of '
+                 'them with at least one nighttime reported offense.')
 DISTRICT_CODE_HELP = ('Reporting districts are numbered LAPD map units and have no names in the source data. '
                       'The first two digits are the LAPD area (0182 is in area 01, Central); the last two '
                       'identify a unit within it. Two-digit codes such as 06 are area-level entries. '
@@ -101,12 +102,12 @@ DISTRICT_CODE_HELP = ('Reporting districts are numbered LAPD map units and have 
 # How zero counts and zero denominators are treated (rendered in Methods).
 ZERO_RULES = [
     '**Months with no nighttime reports count as zero, not as missing.** Every calendar month in the selected '
-    'period is kept for every district, so a quiet month lowers persistence instead of being skipped.',
+    'period is kept for every district, so a quiet month lowers the % of months with offenses instead of being skipped.',
     '**Districts with zero nighttime reports stay in the ranking pool.** A district that only has daytime '
     'records still counts toward everyone else\'s percentiles, but its own priority score is 0. Because it has '
-    'no active months, the minimum-active-months setting (lowest value 1) keeps it out of the table, totals and '
+    'no months with offenses, the minimum-months setting (lowest value 1) keeps it out of the table, totals and '
     'district choices.',
-    '**Zero denominators never divide.** With no eligible months, persistence and average monthly offenses are '
+    '**Zero denominators never divide.** With no months in the period, % of months with offenses and Avg/mo are '
     '0; mapped coverage with no nighttime offenses shows N/A instead of a percentage.',
     '**Recent offenses can be 0 for two reasons:** the district had none in the latest complete months, or the '
     'selected dates contain no complete month (shown as "No complete months").',
@@ -120,23 +121,25 @@ ZERO_RULES = [
 
 LIMITATIONS = [
     'The priority score separates the busiest districts mainly by nighttime volume: most of them had offenses '
-    'every month, so they share the top persistence rank and earn nearly the same persistence points. Scores '
-    'a point or less apart should be read as close to tied.',
+    'every month, so they tie on regularity and earn nearly the same regularity points. Scores a point or '
+    'less apart should be read as close to tied.',
     'Reported offenses are not the same as actual incidents; some offenses are never reported.',
     'Historical date anomalies (records back to 1800), reporting-system changes and reporting delays '
     'limit comparisons; the newest month may be partial and complete months may still receive late reports.',
     'The data refreshes on the 1st of each month when LAPD has published a newer file and every check '
     'passes, so counts and ranks can shift between months as new and late reports arrive.',
     'Locations are approximate source values. The coordinate box is only a broad screen, not a '
-    'jurisdiction or geocoding check; some "valid" points may lie far from their district (known issue, '
-    'documented in the team audit).',
+    'jurisdiction or geocoding check; some "valid" points lie far from their district (known issue, '
+    'documented in the team audit). Spots to check leave those points out.',
     'Some reporting-district keys are two-digit area-level codes (01-21) with little or no mapped '
     'location; they are ranked as recorded (known issue, documented in the team audit).',
     'Recorded midnight (0000) may reflect a source convention for unknown times; it is kept as recorded '
     'and flagged, not inferred.',
-    'Streetlights are listed assets from the city STLIGHT file: no outage, brightness or condition data exists, '
-    'and distances are from hundred-block offense locations. Streetlight measures are context only and never '
-    'enter the priority score.',
+    'Streetlights are listed assets from the city STLIGHT file, which has no outage, brightness or condition '
+    'data. Open outage reports come from MyLA311 (2026 requests only; late-March to December 2025 requests are '
+    'published without a location) and show where people reported a problem, not every outage. Distances are '
+    'from hundred-block offense locations. Streetlight and outage figures are context only and never enter the '
+    'priority score.',
     'No verified reporting-district population denominator exists, so no population-adjusted rates are shown.',
     'Rankings support assessment prioritization only. They are not predictions, danger labels or '
     'enforcement recommendations.',

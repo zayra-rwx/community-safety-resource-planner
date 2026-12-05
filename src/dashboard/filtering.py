@@ -71,9 +71,9 @@ def date_errors(start, end, bounds):
         errors.append('Select both a start and an end date.')
         return errors
     if start < low or start > high:
-        errors.append(f'Start date must be between {low:%B %d, %Y} and {high:%B %d, %Y}.')
+        errors.append(f'Start date must be between {low:%b} {low.day}, {low.year} and {high:%b} {high.day}, {high.year}.')
     if end < low or end > high:
-        errors.append(f'End date must be between {low:%B %d, %Y} and {high:%B %d, %Y}.')
+        errors.append(f'End date must be between {low:%b} {low.day}, {low.year} and {high:%b} {high.day}, {high.year}.')
     if start > end:
         errors.append('Start date is after end date; choose a start on or before the end.')
     return errors

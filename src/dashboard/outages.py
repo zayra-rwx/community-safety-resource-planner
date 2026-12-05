@@ -62,6 +62,17 @@ def near_counts(mapped, outages):
     return counts.groupby(level=0).sum().astype('int64')
 
 
+def offense_summary(mapped, outages):
+    """For mapped nighttime offenses: how many are within the radius of an open report, and the share."""
+    if outages is None or mapped is None or mapped.empty:
+        return None
+    counts = outages.proximity.reindex(mapped['UniqueNIBRNo'].dropna().unique()).dropna()
+    if counts.empty:
+        return None
+    near = int(counts.gt(0).sum())
+    return dict(offenses=len(counts), near=near, share=near / len(counts))
+
+
 def reports_near_offenses(outages, cells, decimals):
     """Open reports within about 200 m of any mapped offense cell, for the map layer (None without data)."""
     if outages is None or outages.points is None or cells is None or cells.empty:
@@ -78,4 +89,4 @@ def source_line(outages):
     q = outages.quality
     when = as_of(outages)
     return (f"MyLA311 Cases 2026 ({q['dataset_id']}), \"{q['request_type']}\": {q['kept']:,} requests with a "
-            f"location, {q['open']:,} open on {when:%B} {when.day}, {when.year}")
+            f"location, {q['open']:,} open on {when:%b} {when.day}, {when.year}")

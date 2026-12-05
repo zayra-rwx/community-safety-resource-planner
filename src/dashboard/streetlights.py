@@ -190,7 +190,7 @@ def assessment_spots(mapped, lights, decimals, top=5, minimum=2):
 def source_line(lights):
     q = lights.quality
     updated = pd.Timestamp(q['source_rows_updated_at'], unit='s') if q.get('source_rows_updated_at') else None
-    when = f'{updated:%B} {updated.day}, {updated.year}' if updated is not None else 'date unknown'
+    when = f'{updated:%b} {updated.day}, {updated.year}' if updated is not None else 'date unknown'
     return f"City of Los Angeles STLIGHT dataset ({q['kept']:,} listed streetlights, updated {when})"
 
 
