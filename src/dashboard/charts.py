@@ -125,7 +125,7 @@ def score_bar(parts):
                              hovertemplate=f'{name}: %{{x:.2f}} of {most:.0f} points<extra></extra>'))
     fig.add_trace(go.Bar(x=[max(100 - parts['volume'] - parts['persistence'], 0)], y=[''], orientation='h',
                          name='Not earned', marker_color=T['rule-2'], hoverinfo='skip'))
-    fig.update_layout(barmode='stack', height=90, margin=dict(l=0, r=0, t=6, b=24), showlegend=False,
+    fig.update_layout(barmode='stack', height=120, margin=dict(l=0, r=0, t=10, b=34), showlegend=False,
                       xaxis=dict(range=[0, 100], tickvals=[0, 25, 50, 60, 75, 100], ticksuffix='',
                                  showgrid=False),
                       yaxis=dict(visible=False))

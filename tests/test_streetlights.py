@@ -156,7 +156,7 @@ def traces(spec):
 
 def test_evidence_map_layers_are_controlled_from_the_legend():
     at, _, _ = overview_and_evidence('1494')  # has both powered and unknown-power lights nearby
-    assert any(m.label.startswith('No listed light within') for m in at.metric)
+    assert any(m.label == 'No listed light' for m in at.metric)
     assert not [w for w in at.toggle if w.key and w.key.startswith('map_')]  # no separate layer switches
     spec = evidence_map(at)
     layers = traces(spec)

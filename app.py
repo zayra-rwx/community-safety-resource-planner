@@ -181,11 +181,11 @@ def table_config():
     }
 
 
-def show_chart(fig, empty_message, key):
+def show_chart(fig, empty_message, key, toolbar=True):
     if fig is None:
         st.info(empty_message)
     else:
-        st.plotly_chart(fig, config={'displaylogo': False}, key=key)
+        st.plotly_chart(fig, config={'displaylogo': False, 'displayModeBar': toolbar}, key=key)
 
 
 def display_frame(frame, columns):
@@ -556,7 +556,10 @@ with tabs[0]:
             'months had any). Points come from rank among all districts: the busiest district gets all 60 volume '
             'points. Many districts had offenses every month and tie on regularity, so a perfect record earns about '
             '28 of the 40. Among the busiest districts, volume decides most of the order. District Evidence shows '
-            'the breakdown for one district.')
+            'the breakdown for one district.\n\n'
+            '**Why streetlights are not in the score:** most listed lights (the grey dots) have no recorded power '
+            'status, so status cannot separate districts. The on-site assessment is what checks it. Open outage '
+            'reports, where people said a light is out, are in the table to sort by.')
         if not T.empty:
             parts = T.apply(adapters.score_parts, axis=1, result_type='expand')
             breakdown = display_frame(T, ['Rank', 'RPT Dist No', 'Priority score']).assign(
@@ -599,7 +602,8 @@ with tabs[1]:
         with left:
             st.markdown('**Why this score**')
             st.markdown(adapters.score_sentence(row))
-            show_chart(charts.score_bar(adapters.score_parts(row)), 'No score to show.', 'chart_score_parts')
+            show_chart(charts.score_bar(adapters.score_parts(row)), 'No score to show.', 'chart_score_parts',
+                       toolbar=False)  # a single bar needs no zoom tools; the toolbar caused a scrollbar
             st.markdown(f'**Streetlights near these offenses** (within {RADIUS_FT} ft of the recorded location)')
             if lights is None:
                 st.info('Streetlight data is unavailable right now. Every other figure on this page is unaffected.')
@@ -613,15 +617,18 @@ with tabs[1]:
                                           lambda: outages_view.offense_summary(
                                               adapters.mapped_records(d, filters, (active,)), outages))
                     c = st.columns(3)
-                    c[0].metric(f'No listed light within {RADIUS_FT} ft', charts.percent(near['no_light_share']),
-                                help=f"{near['no_light']:,} of {near['offenses']:,} mapped nighttime offenses")
-                    c[1].metric(f'Open outage within {RADIUS_FT} ft',
+                    # Short labels so they fit on one line in a third of the page; 150 ft is in the heading above.
+                    c[0].metric('No listed light', charts.percent(near['no_light_share']),
+                                help=f"{near['no_light']:,} of {near['offenses']:,} mapped nighttime offenses have no "
+                                     f'listed streetlight within {RADIUS_FT} ft.')
+                    c[1].metric('Open outage',
                                 charts.percent(outage['share']) if outage else 'N/A',
                                 help=(f"{outage['near']:,} of {outage['offenses']:,} mapped nighttime offenses are "
                                       'within 150 ft of an open 311 streetlight repair request.' if outage
                                       else '311 outage data is unavailable.'))
-                    c[2].metric('Typical distance to nearest light', f"{near['median_ft']:,.0f} ft",
-                                help='Median: half of the offenses are closer than this to a listed light.')
+                    c[2].metric('Typical distance', f"{near['median_ft']:,.0f} ft",
+                                help='Typical distance to the nearest listed light (median: half of the offenses are '
+                                     'closer than this).')
                     st.caption('Distances are from the recorded hundred block. Listed lights may or may not work. '
                                'Not part of the score.')
                 spots = session_memo('spots', (signature, astuple(filters), active), lambda: lights_view.assessment_spots(
@@ -631,9 +638,16 @@ with tabs[1]:
             render_map(d, filters, (active,), '', period,
                        f'This district ({charts.percent(ev["coverage"])} of offenses mapped)',
                        key='map_evidence', lights=lights, spots=spots, height=560)
+            if spots is not None and not spots.empty:
+                st.caption(f'**Numbered orange circles** are spots to check: small areas (about 100 m) where 2 or '
+                           f'more nighttime offenses had no listed streetlight within {RADIUS_FT} ft. Details in '
+                           '**Spots to check on site** below.')
 
         if lights is not None:
             st.markdown('**Spots to check on site**')
+            st.caption(f'Up to 5 small areas (about 100 m) in this district where 2 or more nighttime offenses had '
+                       f'no listed streetlight within {RADIUS_FT} ft, most such offenses first. The numbers match '
+                       'the orange circles on the map.')
             if spots is None or spots.empty:
                 st.info(f'No place in this district has two or more nighttime offenses without a listed streetlight '
                         f'within {RADIUS_FT} ft in this selection.')
@@ -648,8 +662,7 @@ with tabs[1]:
                     'Months with these offenses': st.column_config.NumberColumn(format='localized'),
                     'Median feet to nearest light': st.column_config.NumberColumn(
                         'Typical distance to light', format='%.0f ft', help='Median distance to the nearest listed light')})
-                st.caption('Places with several nighttime offenses and no listed light nearby, numbered on the map. '
-                           'Worth a look on site, not proof that lights are missing. Airports, ports, freeways and '
+                st.caption('Worth a look on site, not proof that lights are missing. Airports, ports, freeways and '
                            'private lots can be lit but unlisted, so check the premise column.',
                            help='Offenses recorded far outside the district (likely location errors in the LAPD data) '
                                 'are left out of spots.')
