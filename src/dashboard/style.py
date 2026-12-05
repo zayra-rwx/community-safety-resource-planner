@@ -1,128 +1,210 @@
-"""Visual layer: fonts, colors, motion and the page header.
+"""Visual layer: tokens, the injected stylesheet, the page header and the chart theme.
 
 Presentation only. Nothing here reads data or calculates metrics, so styling
-changes never require touching analysis or adapters.
+changes never require touching analysis or adapters. The theme is Hallmark's
+Midnight: midnight blue to every edge, cool white ink, Mona Sans expanded for
+heads and figures, one azure signal. ``.streamlit/config.toml`` repeats the same
+colours and face; keep them in step.
 """
 from html import escape
 
 import streamlit as st
 
-FONT_BODY = 'Inter'
-FONT_HEADING = 'Plus Jakarta Sans'
-FONT_STACK = f'"{FONT_BODY}", system-ui, -apple-system, "Segoe UI", sans-serif'
-HEADING_STACK = f'"{FONT_HEADING}", {FONT_STACK}'
+# One source for colours: the stylesheet, the Plotly theme and the maps read these.
+T = {
+    'paper': '#02071d',      # the ground, to every edge
+    'paper-2': '#071129',    # one step up: the city band, inputs
+    'paper-3': '#0f1c37',    # two steps up: the register, the notes band
+    'ink': '#e7f0f9',
+    'ink-2': '#bddcf7',
+    'muted': '#98a9c1',      # labels, captions, input edges
+    'rule': '#1c2a48',       # hairlines between rows
+    'rule-2': '#364868',     # a firmer rule, tracks
+    'accent': '#6bcbf7',     # azure: the one signal
+    'accent-2': '#3483ad',
+    'accent-ink': '#040c22',
+    'focus': '#6bdaff',
+    'accent-wash': '#002a44',  # the selected row in the register
+}
 
-# Chart chrome and ink (reference palette); series colors live in charts.py.
-INK = '#0b0b0b'
-INK_SECONDARY = '#52514e'
-MUTED = '#898781'
-GRID = '#e1e0d9'
-AXIS = '#c3c2b7'
-NAVY = '#0d366b'
-BLUE = '#1c5cab'
+FONT = '"Mona Sans", ui-sans-serif, system-ui, sans-serif'   # one family at two widths
+FONT_DISPLAY = FONT
+FONT_BODY = FONT
+
+# Chart colours: the argued series in azure, the rest cool steps; dashes carry identity too.
+SERIES = [T['accent'], T['ink'], T['accent-2'], T['muted'], '#a1cae8']
+SINGLE = T['accent']
+SECONDARY = T['muted']                                # the bars a chart does not argue from
+CONTEXT = T['rule-2']                                 # remainder and reference marks
+SEQUENTIAL = ['#225984', '#2c83b3', '#3fabdc', '#6fd2fc', '#c4f0ff']   # map ramp: dim blue to cold white
+
+_TOKENS = '\n'.join(f'  --color-{k}: {v};' for k, v in T.items())
 
 _CSS = f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
-
+/* hallmark-streamlit v0.1 · theme: midnight (by request) · shape: app screen · posture: committed · genre: atmospheric */
+/* critique: the dataframe grid and widget chrome are Streamlit's and only take colours and the face; the city map is the page's picture, so it leads instead of a photograph. */
+/* waive 63: "0182 · Central · near S Flower St" is the district's data label, shared with exports and locked by tests, not template meta. */
+/* waive F24: the box-shadows paint the city and notes bands full-bleed; neither is an elevation shadow. */
 :root {{
-  --ink: {INK}; --ink-2: {INK_SECONDARY}; --muted: {MUTED};
-  --navy: {NAVY}; --blue: {BLUE}; --amber: #f5b942;
-  --card: #ffffff; --plane: #f9f9f7; --line: rgba(11,11,11,0.09);
-  --shadow: 0 1px 2px rgba(13,54,107,0.06), 0 4px 14px rgba(13,54,107,0.06);
-  --shadow-hover: 0 2px 4px rgba(13,54,107,0.08), 0 10px 28px rgba(13,54,107,0.12);
-  --ease: cubic-bezier(.2,.7,.2,1);
+{_TOKENS}
+  --font: {FONT};
+  --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px;
+  --space-2xl: 64px;
+  --rule-hair: 1px; --rule-bar: 2px;
+  --dur-micro: 120ms; --ease-out: cubic-bezier(.16, 1, .3, 1);
 }}
 
-/* Type: heavier body text and bold display headings */
-html, body, .stApp, .stMarkdown, p, li, label, input, textarea, button, select,
-[data-testid="stMetricLabel"], [data-testid="stCaptionContainer"] {{
-  font-family: {FONT_STACK}; }}
-.stApp {{ color: var(--ink); }}
-.stMarkdown p, .stMarkdown li, label {{ font-weight: 500; }}
-h1, h2, h3, h4, h5, h6, [data-testid="stMetricValue"] {{
-  font-family: {HEADING_STACK} !important; letter-spacing: -0.02em; color: var(--navy) !important; }}
-h1 {{ font-weight: 800 !important; }}
-h2, h3 {{ font-weight: 700 !important; }}
-h4, h5 {{ font-weight: 700 !important; }}
-/* Side-by-side panels (table beside map): a step smaller so headings stay on one line */
-[data-testid="stColumn"] h3 {{ font-size: 1.3rem !important; }}
-[data-testid="stCaptionContainer"] {{ color: var(--ink-2); font-weight: 500; opacity: 1 !important; }}
-.block-container {{ padding-top: 3.6rem; max-width: 1500px; }}
+html, body {{ overflow-x: clip; }}
+.block-container {{ max-width: 1440px; margin-inline: auto; padding-top: var(--space-lg); }}
 
-/* Motion: none on content. Streamlit reruns on every input, so an entrance fade replayed on
-   every filter change (hallmark-streamlit audit, gate F2). Only stale content dims. */
-[data-stale="true"] {{ transition: opacity .35s var(--ease); }}
-@media (prefers-reduced-motion: reduce) {{
-  *, *::before, *::after {{ animation: none !important; transition: none !important; }} }}
+/* Type: one family; heads and the figures that are the point in the expanded light cut */
+[data-testid="stHeading"] h1, [data-testid="stHeading"] h2 {{
+  font-family: var(--font); font-weight: 300; font-stretch: 125%; color: var(--color-ink);
+  letter-spacing: -0.015em; line-height: 1.04; text-wrap: balance; }}
+[data-testid="stHeading"] h3, [data-testid="stMarkdownContainer"] h4 {{
+  font-family: var(--font); font-weight: 500; color: var(--color-ink); letter-spacing: -0.01em;
+  line-height: 1.15; text-wrap: balance; }}
+[data-testid="stHeaderActionElements"] {{ display: none; }}
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{
+  color: var(--color-ink-2); line-height: 1.6; text-wrap: pretty; }}
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] :is(p, ul, ol) {{ max-width: 75ch; }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{
+  color: var(--color-muted); opacity: 1 !important; max-width: 75ch; }}
+[data-testid="stMarkdownContainer"] strong {{ color: var(--color-ink); font-weight: 600; }}
 
-/* Header */
-.hero {{ position: relative; overflow: hidden; border-radius: 16px; padding: 14px 24px 13px;
-  background: radial-gradient(circle at 88% 18%, rgba(245,185,66,0.38), transparent 32%),
-              linear-gradient(135deg, #0a2a55 0%, {NAVY} 45%, #184f95 100%);
-  color: #fff; box-shadow: 0 8px 22px rgba(13,54,107,0.2); margin-bottom: 10px; }}
-.hero [data-testid="stHeaderActionElements"], .hero h1 a {{ display: none !important; }}
-.hero .eyebrow {{ font: 700 .74rem/1 {FONT_STACK}; letter-spacing: .16em; text-transform: uppercase;
-  color: #f8d68a; margin-bottom: 6px; }}
-.hero h1 {{ color: #fff !important; font-size: 1.55rem; line-height: 1.15; margin: 0 0 4px; padding: 0; }}
-.hero p {{ color: rgba(255,255,255,0.86); font-size: .95rem; font-weight: 500; max-width: 980px; margin: 0; }}
-.callouts {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; }}
-@media (max-width: 900px) {{ .callouts {{ grid-template-columns: 1fr; }} }}
-.callout {{ display: flex; gap: 12px; align-items: flex-start; background: var(--card);
-  border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 14px;
-  padding: 14px 16px; box-shadow: var(--shadow); font-size: .93rem; line-height: 1.5; color: var(--ink); }}
-.callout b {{ display: block; font-family: {HEADING_STACK}; color: var(--c); margin-bottom: 2px; }}
-.notice-line {{ padding: 8px 14px; font-size: .86rem; line-height: 1.45; margin-bottom: 8px; align-items: center; }}
-.notice-line b {{ display: inline; margin: 0; }}
-.notice-line .icon {{ width: 20px; height: 20px; font-size: .75rem; }}
-.callout .icon {{ flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--c); color: #fff; font-weight: 800; font-size: .85rem; }}
-.chips {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }}
-.chip {{ background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px;
-  font-size: .84rem; font-weight: 500; color: var(--ink-2); box-shadow: var(--shadow); }}
-.chip b {{ color: var(--navy); font-weight: 700; }}
+/* Labels and controls: 500, a step smaller, sentence case, untracked */
+[data-testid="stWidgetLabel"] p, [data-testid="stTab"] p, .stButton button p, .stDownloadButton button p,
+[data-testid="stExpander"] summary p, [data-testid="stMetricLabel"] p {{
+  font-family: var(--font); font-weight: 500; letter-spacing: 0; text-transform: none; }}
 
-/* KPI cards */
-[data-testid="stMetric"] {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px;
-  padding: 16px 18px; box-shadow: var(--shadow);
-  transition: transform .25s var(--ease), box-shadow .25s var(--ease); }}
-[data-testid="stMetric"]:hover {{ transform: translateY(-3px); box-shadow: var(--shadow-hover); }}
-[data-testid="stMetricValue"] {{ font-size: 1.85rem !important; font-weight: 800 !important; }}
-[data-testid="stMetricLabel"] p {{ font-weight: 600; color: var(--ink-2); }}
+/* Bands: full-bleed surfaces behind a centred container, painted outward and clipped to their own height */
+[data-testid="stHeader"] {{ background: var(--color-paper); }}
+.st-key-city, .st-key-notes {{ clip-path: inset(0 -100vmax); }}
+.st-key-hero {{ padding-block: var(--space-xl) var(--space-2xl); }}
+.st-key-city {{ background: var(--color-paper-2); box-shadow: 0 0 0 100vmax var(--color-paper-2);
+  padding-block: var(--space-xl); }}
+.st-key-notes {{ background: var(--color-paper-3); box-shadow: 0 0 0 100vmax var(--color-paper-3);
+  padding-block: var(--space-lg); margin-top: calc(-1 * var(--space-md)); margin-bottom: var(--space-lg); }}
+
+/* Hero: the question as a title card, its four figures beneath at display size */
+.st-key-hero [data-testid="stHeading"] h1 {{ font-size: clamp(2.75rem, 5.2vw, 5.25rem); max-width: 17ch;
+  padding-bottom: var(--space-md); }}
+.lede {{ font-family: var(--font); font-size: 1.2rem; line-height: 1.55; color: var(--color-ink-2);
+  max-width: 52ch; margin: 0 0 var(--space-xl); }}
+.st-key-hero [data-testid="stMetric"] {{ padding-top: var(--space-md); }}
+.st-key-hero [data-testid="stMetricValue"] {{ font-size: clamp(2rem, 3.2vw, 3.25rem); letter-spacing: -0.03em;
+  line-height: 0.95; white-space: nowrap; }}
+.st-key-hero [data-testid="stMetricLabel"] {{ min-height: 2.8em; align-items: flex-start; }}
+
+/* The city band: every eligible district's nighttime offenses as light, the worklist beside it */
+.city-head {{ display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-lg);
+  margin: 0 0 var(--space-sm); }}
+.city-head b {{ font-weight: 300; font-stretch: 125%; font-size: 1.9rem; letter-spacing: -0.015em;
+  color: var(--color-ink); line-height: 1.1; }}
+.city-head span {{ color: var(--color-muted); font-size: 0.95rem; max-width: 46ch; text-align: right; }}
+.st-key-city [data-testid="stIFrame"], .st-key-city iframe {{ display: block; border: 0; }}
+
+/* The register: the top of the worklist, figures tabular, the selected row in azure */
+.register {{ background: var(--color-paper-3); padding: var(--space-md) var(--space-lg); margin-top: var(--space-md); }}
+.register .spark {{ display: block; overflow: visible; }}
+.register .spark polyline {{ fill: none; stroke: var(--color-ink-2); stroke-width: 1.5; stroke-linejoin: round; }}
+.register tr.is-active .spark polyline {{ stroke: var(--color-accent); }}
+.register .bar {{ display: inline-block; vertical-align: middle; width: 72px; height: 4px; margin-right: var(--space-xs);
+  background: var(--color-rule-2); }}
+.register .bar::before {{ content: ""; display: block; height: 100%; width: calc(var(--share) * 100%);
+  background: var(--color-ink-2); }}
+.register .bar-num {{ font-size: 0.85rem; color: var(--color-muted); }}
+.register-head {{ display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md);
+  margin-bottom: var(--space-sm); }}
+.register-head b {{ font-weight: 500; font-size: 1.15rem; color: var(--color-ink); }}
+.register-head span {{ font-size: 0.9rem; color: var(--color-muted); font-variant-numeric: tabular-nums; }}
+.register table {{ width: 100%; border-collapse: collapse; border: 0; font-variant-numeric: tabular-nums; }}
+.register th, .register td {{ border-left: 0; border-right: 0; background: transparent; vertical-align: baseline; }}
+.register th {{ font-weight: 500; font-size: 0.8rem; color: var(--color-muted); text-align: left;
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) 0; border-top: 0;
+  border-bottom: var(--rule-hair) solid var(--color-rule-2); }}
+.register th.num {{ text-align: right; }}
+.register td {{ font-size: 0.95rem; color: var(--color-ink-2); vertical-align: middle;
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) 0; border-top: var(--rule-hair) solid var(--color-rule);
+  border-bottom: 0; }}
+.register td.num {{ text-align: right; color: var(--color-ink); white-space: nowrap; }}
+.register tr.is-active td {{ color: var(--color-accent); background: var(--color-accent-wash); }}
+.register-foot {{ display: flex; justify-content: space-between; gap: var(--space-md); margin-top: var(--space-sm);
+  padding-top: var(--space-xs); border-top: var(--rule-hair) solid var(--color-rule-2);
+  font-size: 0.85rem; color: var(--color-muted); }}
+.register-empty {{ color: var(--color-muted); padding: var(--space-lg) 0; }}
+
+/* The two required notes */
+.notes {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xl); }}
+@media (max-width: 900px) {{ .notes {{ grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }} }}
+.note {{ font-family: var(--font); font-size: 1rem; line-height: 1.55; color: var(--color-ink-2); }}
+.note b {{ display: block; font-weight: 500; font-size: 1.05rem; color: var(--color-ink);
+  margin-bottom: var(--space-2xs); }}
+.facts {{ font-family: var(--font); color: var(--color-muted); font-size: 0.95rem; margin: 0; }}
+.facts b {{ font-weight: 500; color: var(--color-ink); font-variant-numeric: tabular-nums; }}
+.wordmark {{ font-family: var(--font); font-weight: 400; font-stretch: 125%; font-size: 1.05rem; line-height: 1.3;
+  color: var(--color-ink); border-bottom: var(--rule-hair) solid var(--color-rule-2);
+  padding-bottom: var(--space-sm); margin: 0; }}
+.wordmark span {{ display: block; font-stretch: 100%; font-weight: 500; font-size: 0.9rem; color: var(--color-muted); }}
+
+/* Section heads inside the tabs: the expanded cut, a hairline above */
+[data-testid="stMain"] [data-testid="stHeading"]:has(h3) {{ border-top: var(--rule-hair) solid var(--color-rule-2);
+  padding-top: var(--space-md); margin-top: var(--space-xl); }}
+[data-testid="stMain"] [data-testid="stHeading"] h3 {{ font-weight: 300; font-stretch: 125%; font-size: 1.9rem;
+  letter-spacing: -0.015em; }}
+
+/* Stat rows: a hairline over each figure, no card */
+[data-testid="stMetric"] {{ border-top: var(--rule-hair) solid var(--color-rule-2); padding-top: var(--space-sm); }}
+[data-testid="stMetricValue"] {{ font-family: var(--font); font-weight: 300; font-stretch: 125%; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums; color: var(--color-ink); }}
+[data-testid="stMetricLabel"] p {{ color: var(--color-muted); }}
 [data-testid="stMetricLabel"] * {{ white-space: normal !important; overflow: visible !important;
   text-overflow: clip !important; }}
 
-/* Tabs */
-[data-testid="stTabs"] [role="tablist"] {{ gap: 6px; border-bottom: 1px solid var(--line); }}
-[data-testid="stTab"] {{ border-radius: 10px 10px 0 0; padding: 10px 16px !important;
-  transition: background .2s var(--ease); }}
-[data-testid="stTab"] p {{ font-family: {HEADING_STACK}; font-weight: 700; font-size: .98rem; color: var(--ink-2);
-  transition: color .2s var(--ease); }}
-[data-testid="stTab"]:hover {{ background: rgba(28,92,171,0.07); }}
-[data-testid="stTab"][aria-selected="true"] p {{ color: var(--blue); }}
-.react-aria-SelectionIndicator {{ background: var(--blue) !important; height: 3px !important; border-radius: 3px; }}
+/* Tabs: state by ink and the azure rule Streamlit draws */
+[data-testid="stTabs"] [role="tablist"] {{ border-bottom: var(--rule-hair) solid var(--color-rule-2); }}
+[data-testid="stTab"] p {{ color: var(--color-muted); white-space: nowrap; font-size: 1.05rem; }}
+[data-testid="stTab"][aria-selected="true"] p {{ color: var(--color-ink); }}
 
-/* Buttons and inputs */
-.stButton button, .stDownloadButton button, .stLinkButton a {{ border-radius: 11px; font-weight: 600;
-  transition: transform .18s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease); }}
-.stButton button:hover, .stDownloadButton button:hover, .stLinkButton a:hover {{
-  transform: translateY(-1px); box-shadow: var(--shadow-hover); }}
-[data-baseweb="select"] > div, [data-baseweb="input"] {{ border-radius: 10px !important; }}
+/* Surfaces: lightness steps, square, hairlines only between rows */
+[data-testid="stPlotlyChart"] {{ border-top: var(--rule-hair) solid var(--color-rule); padding-top: var(--space-xs); }}
+[data-testid="stExpander"] details {{ border: 0; border-radius: 0; box-shadow: none; background: var(--color-paper-2); }}
+[data-testid="stTable"] table {{ font-variant-numeric: tabular-nums; }}
+[data-testid="stTable"] th {{ font-weight: 500; color: var(--color-muted); text-transform: none; letter-spacing: 0; }}
+[data-testid="stAlert"] {{ border-radius: 0; }}
 
-/* Panels */
-[data-testid="stExpander"] details {{ border-radius: 14px; border: 1px solid var(--line); background: var(--card);
-  box-shadow: var(--shadow); }}
-[data-testid="stExpander"] summary p {{ font-weight: 700; }}
-[data-testid="stDataFrame"], [data-testid="stTable"] {{ border-radius: 12px; overflow: hidden; }}
-[data-testid="stPlotlyChart"] {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px;
-  padding: 8px 10px; box-shadow: var(--shadow); }}
-[data-testid="stAlert"] {{ border-radius: 12px; }}
+/* Sidebar: one step up from the ground */
+[data-testid="stSidebar"] {{ border-right: var(--rule-hair) solid var(--color-rule); }}
+[data-testid="stSidebar"] [data-testid="stHeading"] h2 {{ font-size: 1.2rem; font-weight: 500; font-stretch: 100%; }}
+[data-testid="stSidebar"] [data-testid="stHeading"] h3 {{ font-size: 1rem; margin-top: var(--space-xs); }}
 
-/* Sidebar */
-[data-testid="stSidebar"] {{ background: linear-gradient(180deg, #f3f5f9 0%, #eef1f6 100%);
-  border-right: 1px solid var(--line); }}
-[data-testid="stSidebar"] h2 {{ font-size: 1.25rem; }}
-[data-testid="stSidebar"] h3 {{ font-size: 1.02rem; margin-top: .6rem; }}
+/* Focus: instant, on the azure */
+:is(button, [role="tab"], input, summary, a):focus-visible {{
+  outline: var(--rule-bar) solid var(--color-focus); outline-offset: 2px; }}
+
+/* Motion: one settle when the page opens (Streamlit keeps these nodes across reruns, so it never replays on a
+   filter change), the worklist rows arriving in order, and hover as a lightness step. Content is visible without it. */
+@keyframes settle {{ from {{ opacity: 0; transform: translateY(14px); }} to {{ opacity: 1; transform: none; }} }}
+@keyframes arrive {{ from {{ opacity: 0; transform: translateX(-8px); }} to {{ opacity: 1; transform: none; }} }}
+.st-key-hero [data-testid="stHeading"] {{ animation: settle 900ms var(--ease-out) both; }}
+.st-key-hero .lede {{ animation: settle 900ms var(--ease-out) 150ms both; }}
+.st-key-hero [data-testid="stColumn"] [data-testid="stMetric"] {{ animation: settle 900ms var(--ease-out) 300ms both; }}
+.st-key-hero [data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] {{ animation-delay: 380ms; }}
+.st-key-hero [data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] {{ animation-delay: 460ms; }}
+.st-key-hero [data-testid="stColumn"]:nth-child(4) [data-testid="stMetric"] {{ animation-delay: 540ms; }}
+.st-key-city .city-head {{ animation: settle 900ms var(--ease-out) 500ms both; }}
+.register tbody tr {{ animation: arrive 500ms var(--ease-out) both; animation-delay: calc(600ms + var(--i) * 45ms); }}
+.register tbody tr td {{ transition: background-color var(--dur-micro) var(--ease-out); }}
+.register tbody tr:hover td {{ background: var(--color-paper-2); }}
+.register tbody tr.is-active:hover td {{ background: var(--color-accent-wash); }}
+
+/* Controls: state motion only */
+.stButton button, .stDownloadButton button {{
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out),
+              color var(--dur-micro) var(--ease-out); }}
+@media (prefers-reduced-motion: reduce) {{
+  *, *::before, *::after {{ animation: none !important; transition: none !important; }} }}
 </style>
 """
 
@@ -132,33 +214,94 @@ def inject():
     st.markdown(_CSS, unsafe_allow_html=True)
 
 
-def hero(title, purpose, eyebrow):
-    st.markdown(f'<div class="hero"><div class="eyebrow">{escape(eyebrow)}</div>'
-                f'<h1>{escape(title)}</h1><p>{escape(purpose)}</p></div>', unsafe_allow_html=True)
+def wordmark(name, tool):
+    """The product name and the tool at the head of the sidebar, where an app shell keeps them."""
+    st.sidebar.markdown(f'<p class="wordmark">{escape(name)}<span>{escape(tool)}</span></p>',
+                        unsafe_allow_html=True)
 
 
-def callouts(warning, limitation):
-    """The required non-causal warning and the streetlight note, as one compact line under the header."""
+def header(title, purpose):
+    st.title(title, anchor=False)
+    st.markdown(f'<p class="lede">{escape(purpose)}</p>', unsafe_allow_html=True)
+
+
+def city_head(title, note):
+    """The city band's head: a title card on the left, what the dots mean on the right."""
+    st.markdown(f'<div class="city-head"><b>{escape(title)}</b><span>{escape(note)}</span></div>',
+                unsafe_allow_html=True)
+
+
+def _spark(values, top, label):
+    """Inline SVG sparkline on a scale shared across rows, so heights compare between districts."""
+    if not values:
+        return ''
+    w, h = 120, 24
+    step = w / max(len(values) - 1, 1)
+    pts = ' '.join(f'{i * step:.1f},{h - 2 - (v / top) * (h - 4):.1f}' for i, v in enumerate(values))
+    return (f'<svg class="spark" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" '
+            f'aria-label="{escape(label)}"><polyline points="{pts}"/></svg>')
+
+
+def register(rows, names, active, period, eligible, dates_ok, trend=None):
+    """The top of the worklist under the city map: monthly trend and persistence beside each figure."""
+    head = (f'<div class="register-head"><b>Assessment worklist</b><span>{escape(period)}</span></div>')
+    if not dates_ok or rows.empty:
+        body = ('<p class="register-empty">No districts match the current filters. '
+                'Adjust or reset the filters in the sidebar.</p>')
+    else:
+        series = ({k: list(g.sort_values('offense_month')['nighttime_offenses'])
+                   for k, g in trend.groupby('RPT Dist No')} if trend is not None and not trend.empty else {})
+        top = max((max(v) for v in series.values() if v), default=1) or 1
+        cells = []
+        for _, r in rows.iterrows():
+            code = r['RPT Dist No']
+            active_m, eligible_m = int(r['Active months']), int(r['Eligible months'])
+            values = series.get(code, [])
+            spark = _spark(values, top, f'Monthly nighttime offenses, peak {max(values, default=0):,}')
+            share = active_m / eligible_m if eligible_m else 0
+            cls = ' class="is-active"' if code == active else ''
+            cells.append(
+                f'<tr{cls} style="--i: {len(cells)}"><td class="num">{int(r["Rank"])}</td>'
+                f'<td>{escape(names.get(code, code))}</td>'
+                f'<td class="num">{int(r["Nighttime reported offenses"]):,}</td><td>{spark}</td>'
+                f'<td><span class="bar" style="--share: {share:.3f}"></span>'
+                f'<span class="bar-num">{active_m}/{eligible_m}</span></td>'
+                f'<td class="num">{r["Priority score"]:.2f}</td></tr>')
+        body = ('<table><thead><tr><th class="num">Rank</th><th>Reporting district</th>'
+                '<th class="num">Nighttime</th><th>Monthly trend</th><th>Active months</th>'
+                '<th class="num">Score</th></tr></thead>'
+                f'<tbody>{"".join(cells)}</tbody></table>')
+    foot = (f'<div class="register-foot"><span>{len(rows)} of {eligible:,} eligible districts. Trend lines share '
+            'one scale; the last month may be partial.</span><span>Selected district in azure</span></div>')
+    st.markdown(f'<div class="register">{head}{body}{foot}</div>', unsafe_allow_html=True)
+
+
+def notes(warning, limitation):
+    """The required non-causal warning and the streetlight note, side by side on a lighter band."""
     st.markdown(
-        '<div class="callout notice-line" style="--c:#b26b00"><span class="icon">!</span>'
-        f'<div><b>Not a causal finding.</b> {escape(warning)} <b>Rankings use reported offenses only.</b> '
-        f'{escape(limitation)}</div></div>', unsafe_allow_html=True)
+        '<div class="notes">'
+        f'<div class="note"><b>Not a causal finding</b>{escape(warning)} Rankings use reported offenses only.</div>'
+        f'<div class="note"><b>Streetlights are context only</b>{escape(limitation)}</div>'
+        '</div>', unsafe_allow_html=True)
 
 
-def chips(items):
-    """Row of (label, value) facts under the header."""
-    html = ''.join(f'<span class="chip">{escape(k)} <b>{escape(v)}</b></span>' for k, v in items)
-    st.markdown(f'<div class="chips">{html}</div>', unsafe_allow_html=True)
+def facts(items):
+    """(label, value) facts under the header, as one sentence-like line."""
+    text = ' '.join(f'{escape(k)} <b>{escape(v)}</b>.' for k, v in items)
+    st.markdown(f'<p class="facts">{text}</p>', unsafe_allow_html=True)
 
 
 def chart_theme(fig):
-    """Shared Plotly typography and recessive chrome for every figure."""
-    fig.update_layout(font=dict(family=FONT_STACK, color=INK_SECONDARY, size=13),
-                      title_font=dict(family=HEADING_STACK, color=NAVY, size=17),
+    """Shared Plotly type and recessive chrome for every figure, from the same tokens."""
+    fig.update_layout(font=dict(family=FONT, color=T['ink-2'], size=13),
+                      title_font=dict(family=FONT, color=T['ink'], size=16),
                       paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                      hoverlabel=dict(font=dict(family=FONT_STACK, size=13), bgcolor='#ffffff',
-                                      bordercolor=AXIS),
-                      transition=dict(duration=400, easing='cubic-in-out'))
-    fig.update_xaxes(gridcolor=GRID, linecolor=AXIS, zerolinecolor=AXIS, tickfont=dict(color=MUTED))
-    fig.update_yaxes(gridcolor=GRID, linecolor=AXIS, zerolinecolor=AXIS, tickfont=dict(color=MUTED))
+                      hoverlabel=dict(font=dict(family=FONT, size=13, color=T['ink']), bgcolor=T['paper-3'],
+                                      bordercolor=T['rule-2']),
+                      colorway=SERIES)
+    axis = dict(gridcolor=T['rule'], linecolor=T['rule-2'], zeroline=False, ticks='',
+                tickfont=dict(family=FONT, color=T['muted'], size=12),
+                title_font=dict(family=FONT, color=T['muted'], size=12))
+    fig.update_xaxes(**axis)
+    fig.update_yaxes(**axis)
     return fig

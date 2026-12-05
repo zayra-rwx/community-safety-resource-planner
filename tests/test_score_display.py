@@ -51,10 +51,16 @@ def evidence_app():
 
 def test_overview_table_is_compact_until_all_columns_is_on():
     at = AppTest.from_file(APP, default_timeout=300).run()
-    assert list(at.dataframe[0].value.columns) == settings.COMPACT_COLUMNS
+    extra = ['Trend', 'Offenses with no listed light']  # display-only context columns
+
+    def shown():  # the data columns must still match
+        columns = list(at.dataframe[0].value.columns)
+        assert all(c in columns for c in extra)
+        return [c for c in columns if c not in extra]
+    assert shown() == settings.COMPACT_COLUMNS
     at.toggle(key='show_all_columns').set_value(True).run()
     assert not at.exception
-    assert list(at.dataframe[0].value.columns) == settings.DISPLAY_COLUMNS
+    assert shown() == settings.DISPLAY_COLUMNS
 
 
 def test_evidence_leads_with_four_figures_and_a_score_breakdown(evidence_app):

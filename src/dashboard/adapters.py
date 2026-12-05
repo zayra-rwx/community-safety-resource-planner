@@ -76,6 +76,20 @@ def kpi_summary(eligible):
                 mapped=mapped, coverage=coverage(mapped, total))
 
 
+def headline(eligible, top_n):
+    """The header's conclusions over E: how concentrated the top of the list is, how many are active every month.
+
+    Sums and counts of returned rows only; ``top`` follows the table's Show setting (membership by rank).
+    """
+    total = int(eligible['Nighttime reported offenses'].sum()) if len(eligible) else 0
+    n = top_n_value(top_n)
+    members = eligible.sort_values('Rank', kind='stable')
+    members = members if n is None else members.head(n)
+    every = int((eligible['Active months'] == eligible['Eligible months']).sum()) if len(eligible) else 0
+    return dict(top=len(members), top_share=coverage(int(members['Nighttime reported offenses'].sum()), total),
+                every_month=every)
+
+
 # ---------------------------------------------------------------- labels
 def area_label(value):
     return 'Unknown' if value is None or pd.isna(value) or str(value).strip() == '' else str(value)
@@ -259,3 +273,10 @@ def comparison(d, filters, chosen, eligible):
 def mapped_records(d, filters, district_ids):
     """Qualifying mapped nighttime records for an explicit district tuple (backend call)."""
     return nighttime_offenses(d, replace(filters, districts=tuple(district_ids)), mapped_only=True)
+
+
+def worklist_monthly(d, filters, district_ids):
+    """Monthly nighttime counts, zero months included, for the table's trend lines (backend call)."""
+    if not district_ids:
+        return pd.DataFrame(columns=['RPT Dist No', 'offense_month', 'nighttime_offenses'])
+    return monthly_counts(d, replace(filters, districts=tuple(district_ids)))

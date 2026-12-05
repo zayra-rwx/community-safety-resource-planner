@@ -4,17 +4,16 @@ Each builder returns ``None`` for empty input so the UI can show an empty state.
 Identity never relies on color alone: multi-series lines also vary marker
 symbol and dash, and carry a legend.
 """
+import textwrap
+
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from .style import chart_theme
-
-SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4']  # fixed categorical order
+from .style import SERIES, SINGLE, T, chart_theme  # colours come from the theme tokens
 SYMBOLS = ['circle', 'square', 'diamond', 'triangle-up', 'x']
 DASHES = ['solid', 'dash', 'dot', 'dashdot', 'longdash']
-SINGLE = '#2a78d6'
-MUTED = '#898781'
+MUTED = T['muted']
 
 
 def _layout(fig, title, period, y_title, height=380):
@@ -30,9 +29,9 @@ def _mark_partial(fig, months):
     for month in months:
         month = pd.Timestamp(month)
         fig.add_shape(type='rect', xref='x', yref='paper', x0=month - pd.Timedelta(days=14),
-                      x1=month + pd.Timedelta(days=14), y0=0, y1=1, fillcolor='#f0efec', line_width=0, layer='below')
+                      x1=month + pd.Timedelta(days=14), y0=0, y1=1, fillcolor=T['paper-3'], line_width=0, layer='below')
         fig.add_annotation(xref='x', yref='paper', x=month, y=1, yanchor='bottom', showarrow=False,
-                           text='Partial month', font=dict(size=11, color='#52514e'))
+                           text='Partial month', font=dict(size=11, color=T['muted']))
 
 
 def monthly_line(monthly, title, period, names=None, partial=()):
@@ -55,6 +54,9 @@ def monthly_line(monthly, title, period, names=None, partial=()):
                      else 'M3', tickformat='%b %Y')
     fig = _layout(fig, title, period, 'Nighttime reported offenses (count)')
     fig.update_layout(showlegend=len(districts) > 1)
+    if len(districts) > 1:  # legend below the month axis title, not on top of it
+        fig.update_layout(legend=dict(orientation='h', yanchor='top', y=-0.3, x=0),
+                          margin=dict(b=40 + 22 * ((len(districts) + 1) // 2)), height=380 + 22 * len(districts))
     _mark_partial(fig, partial)
     return fig
 
@@ -70,14 +72,16 @@ def composition_bar(top, label_column, title, period):
               + (f'<br>Sum of {n:,} smaller categories' if r else ''))
              for lbl, c, s, r, n in zip(rows[label_column], rows['nighttime_offenses'], rows['share'],
                                         rows['is_remainder'], rows['remaining_categories'])]
-    fig = go.Figure(go.Bar(x=rows['nighttime_offenses'], y=rows[label_column], orientation='h',
+    # Long offense descriptions wrap onto two or three lines instead of being cut off at the left edge.
+    wrapped = ['<br>'.join(textwrap.wrap(str(v), 30)) or str(v) for v in rows[label_column]]
+    fig = go.Figure(go.Bar(x=rows['nighttime_offenses'], y=wrapped, orientation='h',
                            marker=dict(color=colors), text=text, textposition='outside', cliponaxis=False,
                            hovertext=hover, hoverinfo='text'))
-    fig.update_xaxes(title_text='Nighttime reported offenses (count)', tickformat=',d',
+    fig.update_xaxes(title_text='Nighttime offenses (count)', tickformat=',d',
                      range=[0, max(rows['nighttime_offenses'].max(), 1) * 1.18])
     fig.update_yaxes(automargin=True)
     fig.update_layout(title=dict(text=f'{title}<br><sup>{period}</sup>', x=0, font=dict(size=15)),
-                      height=110 + 32 * len(rows), margin=dict(l=10, r=60, t=70, b=10), showlegend=False,
+                      height=110 + 30 * sum(w.count('<br>') + 1 for w in wrapped), margin=dict(l=10, r=60, t=70, b=10), showlegend=False,
                       barcornerradius=4, bargap=0.28)
     return chart_theme(fig)
 
@@ -88,9 +92,8 @@ def comparison_panels(table, period, names=None):
         return None
     labels = [f"{(names or {}).get(d, d)} (rank {r:,})" for d, r in zip(table['RPT Dist No'], table['Rank'])]
     eligible = int(table['Eligible months'].iloc[0])
-    fig = make_subplots(rows=1, cols=2, shared_yaxes=True, horizontal_spacing=0.08,
-                        subplot_titles=('Nighttime reported offenses (count)',
-                                        f'Active months (of {eligible} eligible)'))
+    fig = make_subplots(rows=1, cols=2, shared_yaxes=True, horizontal_spacing=0.14,
+                        subplot_titles=('Nighttime offenses', f'Active months (of {eligible})'))
     fig.add_trace(go.Bar(x=table['Nighttime reported offenses'], y=labels, orientation='h', marker_color=SINGLE,
                          text=[f'{v:,}' for v in table['Nighttime reported offenses']], textposition='outside',
                          cliponaxis=False, hovertemplate='%{y}<br>%{x:,d} nighttime reported offenses<extra></extra>'),
@@ -106,7 +109,7 @@ def comparison_panels(table, period, names=None):
                                  font=dict(size=15)),
                       height=140 + 45 * len(table), margin=dict(l=10, r=40, t=90, b=10), showlegend=False,
                       barcornerradius=4, bargap=0.3)
-    fig.update_annotations(font=dict(size=13, color='#52514e'))
+    fig.update_annotations(font=dict(size=13, color=T['ink-2']))
     return chart_theme(fig)
 
 
@@ -118,10 +121,10 @@ def score_bar(parts):
     for name, value, most, color in segments:
         fig.add_trace(go.Bar(x=[value], y=[''], orientation='h', name=name, marker_color=color,
                              text=[f'{name} {value:.1f} / {most:.0f}'], textposition='inside',
-                             insidetextanchor='middle', textfont=dict(color='#ffffff'),
+                             insidetextanchor='middle', textfont=dict(color=T['accent-ink']),
                              hovertemplate=f'{name}: %{{x:.1f}} of {most:.0f} points<extra></extra>'))
     fig.add_trace(go.Bar(x=[max(100 - parts['volume'] - parts['persistence'], 0)], y=[''], orientation='h',
-                         name='Not earned', marker_color='#e1e0d9', hoverinfo='skip'))
+                         name='Not earned', marker_color=T['rule-2'], hoverinfo='skip'))
     fig.update_layout(barmode='stack', height=90, margin=dict(l=0, r=0, t=6, b=24), showlegend=False,
                       xaxis=dict(range=[0, 100], tickvals=[0, 25, 50, 60, 75, 100], ticksuffix='',
                                  showgrid=False),

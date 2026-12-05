@@ -162,3 +162,18 @@ def source_line(lights):
     updated = pd.Timestamp(q['source_rows_updated_at'], unit='s') if q.get('source_rows_updated_at') else None
     when = f'{updated:%B} {updated.day}, {updated.year}' if updated is not None else 'date unknown'
     return f"City of Los Angeles STLIGHT dataset ({q['kept']:,} listed streetlights, updated {when})"
+
+
+NO_LIGHT_COLUMN = 'Offenses with no listed light'
+
+
+def no_light_counts(mapped, lights):
+    """Per district: mapped nighttime offenses with no listed light within the radius (display and sort only).
+
+    Empty when the streetlight data is unavailable, so the column shows blanks rather than zeros.
+    """
+    if lights is None or mapped is None or mapped.empty:
+        return pd.Series(dtype='float64')
+    within = lights.proximity[WITHIN].reindex(mapped['UniqueNIBRNo'])
+    none = pd.Series(within.eq(0).to_numpy(), index=mapped['RPT Dist No'].astype(str).to_numpy())
+    return none.groupby(level=0).sum().astype('int64')
