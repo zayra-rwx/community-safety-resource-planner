@@ -1,4 +1,4 @@
-"""Community Safety Resource Planner: Streetlight Assessment (Phase 3 MVP).
+"""Community Safety Resource Planner: Streetlight Assessment (final team project).
 
 Run from the repository root:
     .venv\\Scripts\\python.exe -m streamlit run app.py
