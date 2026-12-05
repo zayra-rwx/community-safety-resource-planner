@@ -119,6 +119,34 @@ Implements the BUILD_SPEC section 5 extension.
 - **Limits:** offense points are LAPD hundred-block locations, so distances describe
   the recorded block, not the exact spot.
 
+## Streetlight outage reports (MyLA311)
+
+Display-only context, like the streetlight data: it never enters the score or ranks.
+
+- **Source:** MyLA311 Cases 2026, `data.lacity.org` dataset `2cy6-i7zn`, cases of type
+  "Streetlight Repair Services". First download 2026-12-05: 37,757 cases, 37,725 with a
+  location, 20,631 open. Open means any status other than Closed or Cancelled, so a
+  status the city adds later counts as open.
+- **2025 gap:** MyLA311 cases from late March to December 2025 (`73a2-6ar5`) are
+  published without a location, so they cannot be used. The older system's file
+  (`h73f-gn57`) has locations but ends in late March 2025. On 2026-03-25 about 7,400
+  cases were created in one hour with consecutive case numbers, most likely older
+  requests moved into the new system. They keep their locations and count while open;
+  `reports/outages/quality.json` records how many.
+- **Build:** `python -m src.outages --download` (or `--csv <file>`) writes
+  `data/processed/outage_reports.parquet`, `data/processed/offense_outage.parquet` and
+  `reports/outages/quality.json`. Only case number, dates, status and coordinates
+  (rounded to 5 decimals) are kept; no addresses. The raw CSV stays in `data/raw/`.
+  The monthly refresh downloads the current cases, and recounts from the saved copy
+  if the download fails.
+- **Measure:** for each offense with valid coordinates, the number of open requests
+  within 150 ft (inclusive), with the same distance method as the streetlights. The
+  ranked table's "Open outage" column counts the selected mapped nighttime offenses
+  with at least one.
+- **Limits:** "open" is the status on the download date, not at the time of the
+  offense. Reports show where people noticed and called, not every outage. A test
+  confirms the ranked table is identical with and without this data.
+
 ## Canonical definitions
 
 - One record represents one NIBRS offense. Count distinct nonmissing

@@ -16,6 +16,7 @@ import streamlit.components.v1 as components
 from src.analysis import Filters, eligible_months, selected_interval
 from src.config import FREQUENCY_WEIGHT, PERSISTENCE_WEIGHT
 from src.dashboard import adapters, charts, city3d, export, filtering, mapping, settings, style
+from src.dashboard import outages as outages_view
 from src.dashboard import streetlights as lights_view
 from src.dashboard.loading import file_signature, launch_signature, load_bundle
 from src.streetlights import LIGHTS, PROXIMITY, QUALITY as LIGHTS_QUALITY, RADIUS_FT
@@ -52,6 +53,19 @@ def cached_options(signature):
 def cached_lights(signature):
     """Streetlight points and offense proximity, or None (optional context; never blocks the app)."""
     return lights_view.load()
+
+
+@st.cache_resource(show_spinner=False, max_entries=2)
+def cached_outages(signature):
+    """Open 311 streetlight outage reports near offenses, or None (optional context; never blocks the app)."""
+    return outages_view.load()
+
+
+def outages_signature():
+    try:
+        return tuple(file_signature(p) for p in outages_view.signature_paths())
+    except (DataError, OSError):
+        return None
 
 
 def lights_signature():
@@ -137,10 +151,10 @@ def fmt_int(v):
 def table_config():
     return {
         'Rank': st.column_config.NumberColumn('Rank', format='localized', width=44, help='Original rank among all districts after non-district filters.'),
-        'RPT Dist No': st.column_config.TextColumn('Reporting district', width=270),
+        'RPT Dist No': st.column_config.TextColumn('Reporting district', width=266),
         'AREA NAME': st.column_config.TextColumn('Area', width=88),
-        'Priority score': st.column_config.NumberColumn('Score', format='%.2f', width=58, help=settings.SCORE_FORMULA),
-        'Nighttime reported offenses': st.column_config.NumberColumn('Nighttime', format='localized', width=74, help='Nighttime reported offenses'),
+        'Priority score': st.column_config.NumberColumn('Score', format='%.2f', width=54, help=settings.SCORE_FORMULA),
+        'Nighttime reported offenses': st.column_config.NumberColumn('Nighttime', format='localized', width=72, help='Nighttime reported offenses'),
         'Active months': st.column_config.NumberColumn('Months', format='localized', width=56, help='Months (out of the eligible months in the period) with at least one nighttime reported offense. This is what persistence measures.'),
         'Eligible months': st.column_config.NumberColumn('Eligible', format='localized', width=64, help='Eligible months: calendar months in the selected period'),
         'Persistence rate': st.column_config.NumberColumn('Persist.', format='percent', width=68, help='Persistence rate: active months / eligible months'),
@@ -148,10 +162,15 @@ def table_config():
         'Recent nighttime offenses': st.column_config.NumberColumn('Recent', format='localized', width=60, help='Recent nighttime offenses: latest up to three complete months'),
         'Valid mapped nighttime offenses': st.column_config.NumberColumn('Mapped', format='localized', width=64, help='Valid mapped nighttime offenses'),
         lights_view.NO_LIGHT_COLUMN: st.column_config.NumberColumn(
-            'No listed light', format='localized', width=100,
+            'No listed light', format='localized', width=96,
             help=f'Mapped nighttime offenses with no listed streetlight within {RADIUS_FT} ft (city STLIGHT list). '
                  'Context only: not part of the score, and not proof that a place is unlit.'),
-        'Trend': st.column_config.LineChartColumn('Trend', width=52, y_min=0,
+        outages_view.OUTAGE_COLUMN: st.column_config.NumberColumn(
+            'Open outage', format='localized', width=92,
+            help=f'Mapped nighttime offenses with at least one open MyLA311 streetlight repair request within '
+                 f'{RADIUS_FT} ft. "Open" is the status when the 311 data was downloaded, not at the time of the '
+                 'offense. Context only: not part of the score.'),
+        'Trend': st.column_config.LineChartColumn('Trend', width=48, y_min=0,
                                                  help='Nighttime reported offenses per month in the period; the '
                                                       'last month may be partial.'),
         'Frequency percentile': st.column_config.NumberColumn(format='%.4f'),
@@ -263,6 +282,7 @@ except Exception:  # noqa: BLE001
 
 d, meta, quality = bundle.frame, bundle.meta, bundle.quality
 lights = cached_lights(lights_signature())
+outages = cached_outages(outages_signature())
 bounds = filtering.date_bounds(meta['full_max_date'])
 st.session_state['_bounds'] = bounds
 init_state(bounds)
@@ -358,6 +378,12 @@ no_light, city_lights = (session_memo('no_light', (signature, astuple(filters), 
                                       _lights_scope) if len(E) else (None, None))
 E = E.assign(**{lights_view.NO_LIGHT_COLUMN: E['RPT Dist No'].astype(str).map(no_light) if no_light is not None
                 and not no_light.empty else float('nan')})
+# Open 311 outage reports near each district's offenses: display and sort only, never in the score.
+near_outage = (session_memo('near_outage', (signature, astuple(filters), tuple(E['RPT Dist No'])),
+                            lambda: outages_view.near_counts(adapters.mapped_records(d, filters, tuple(E['RPT Dist No'])),
+                                                             outages)) if len(E) else None)
+E = E.assign(**{outages_view.OUTAGE_COLUMN: E['RPT Dist No'].astype(str).map(near_outage).fillna(0).astype('int64')
+                if near_outage is not None and not near_outage.empty else float('nan')})
 e_ids = list(E.sort_values('Rank')['RPT Dist No'])
 names = adapters.district_names(E, streets=streets)  # '0182 · Central · near S Flower St'
 ranked_names = adapters.district_names(E, with_rank=True, streets=streets)  # same label plus '(rank 1)'
@@ -427,7 +453,7 @@ with tabs[0]:
     top_n = st.session_state['top_n']
     T = adapters.overview_rows(E, top_n, st.session_state['sort'])
     st.session_state['_t_order'] = list(T['RPT Dist No'])
-    table_col, map_col = st.columns([5, 3], gap='medium')
+    table_col, map_col = st.columns([11, 6], gap='medium')
 
     with table_col:
         shown = 'all' if top_n == 'All' else f'top {top_n}'
@@ -463,13 +489,18 @@ with tabs[0]:
             shown_frame.insert(shown_frame.columns.get_loc('Nighttime reported offenses') + 1, 'Trend',
                                [series.get(code, []) for code in T['RPT Dist No']])
             shown_frame[lights_view.NO_LIGHT_COLUMN] = T[lights_view.NO_LIGHT_COLUMN].to_numpy()
+            shown_frame[outages_view.OUTAGE_COLUMN] = T[outages_view.OUTAGE_COLUMN].to_numpy()
             st.dataframe(shown_frame, hide_index=True, column_config=table_config(),
                          on_select=lambda: on_table_select(key), selection_mode='single-cell', key=key,
                          selection_default={'selection': {'cells': [(r, 'RPT Dist No') for r in rows]}})
             if lights is not None:
                 st.caption(f'**No listed light:** offenses with no streetlight on the city list within {RADIUS_FT} ft. '
                            '**Power unknown** (grey on the map): a light is listed, but the city record does not say '
-                           'whether it has power. Neither tells you if a light is on.')
+                           'whether it has power. Neither tells you if a light is on.'
+                           + (f' **Open outage:** offenses within {RADIUS_FT} ft of a streetlight repair request '
+                              f'that is still open in MyLA311 (as of {outages_view.as_of(outages):%b} '
+                              f'{outages_view.as_of(outages).day}). These are reports people made, so they show '
+                              'where outages were noticed, not every outage.' if outages is not None else ''))
             if lights is not None and '1494' in set(T['RPT Dist No']):
                 st.caption('LAX (1494): the airport runs its own lighting, which is not on the city list. Its high '
                            '"No listed light" count does not mean the area is dark.')
@@ -493,7 +524,7 @@ with tabs[0]:
                        'details.' if active else 'No district selected.')
             columns_box, clear_box = actions[0], actions[1]
             columns_box.toggle('All columns', key='show_all_columns',
-                               help='Adds Area, Eligible months, Persistence, Avg/mo, Recent and Mapped. Downloads always have '
+                               help='Adds Area, Months, Eligible months, Persistence, Avg/mo, Recent and Mapped. Downloads always have '
                                     'all 15 columns.')
             clear_box.button('Clear', on_click=clear_active, disabled=active is None, key='clear_button',
                              width='stretch')
@@ -785,4 +816,25 @@ with tabs[3]:
                 'and then by months. Labels are the most common street or intersection without block numbers. The '
                 'city list covers Bureau of Street Lighting poles only, so airports, ports, freeways and private lots '
                 'can be lit but unlisted (for example LAX in district 1494).')
+    with st.expander('Streetlight outage reports (MyLA311)'):
+        if outages is None:
+            st.markdown('The 311 outage-report files could not be loaded, so the "Open outage" column is blank. '
+                        'Every other result is unaffected.')
+        else:
+            oq = outages.quality
+            st.markdown(
+                f'- **Source:** {outages_view.source_line(outages)}. City of Los Angeles open data.\n'
+                f"- **Open:** any status other than closed or cancelled ({', '.join(f'{k} {v:,}' for k, v in oq['status_counts'].items())}). "
+                'This is the status on the download date, not at the time of each offense.\n'
+                f'- **Measure:** for each offense with valid coordinates, the number of open requests within '
+                f'{RADIUS_FT} ft (inclusive). The table counts the selected mapped nighttime offenses with at least one.\n'
+                '- **2025 gap:** MyLA311 cases from late March to December 2025 are published without a location, '
+                'so only the 2026 file is used. Some older requests are still covered: '
+                f"{oq['bulk_import_cases']:,} cases were created within one hour on March 25, 2026 "
+                f"({oq['bulk_import_open']:,} still open), most likely older requests moved into the new system. "
+                'Their original report dates are not published.\n'
+                f"- **Checks:** case numbers are unique; {oq['dropped_no_location']:,} requests without a location "
+                'were left out.\n'
+                '- **Limits:** reports show where people noticed and called, not every outage, and reporting differs '
+                'between neighborhoods. Never part of the priority score or ranks.')
     st.caption(settings.WARNING_TEXT)

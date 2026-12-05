@@ -22,6 +22,7 @@ import pandas as pd
 from .analysis import Filters, count_nighttime_offenses, load_processed
 from .clean_data import describe_source
 from .config import MANIFEST, PROCESSED, REPORTS, ROOT, SOURCE_COLUMNS, START_DATE
+from .outages import PROXIMITY as OUTAGE_PROXIMITY, QUALITY as OUTAGE_QUALITY, REPORTS_FILE as OUTAGE_REPORTS
 from .streetlights import PROXIMITY, QUALITY as LIGHTS_QUALITY
 
 PORTAL = 'https://data.lacity.org/api/views/{}'
@@ -39,7 +40,8 @@ MIN_MAPPED_PERCENT = 99.0      # mapped coverage of qualifying nighttime offense
 MAX_OVERLAP_CHANGE = 0.03      # nighttime count over last month's window within +/-3%
 
 # Every file the cleaning and validation steps write, plus the README and summary.
-TOUCHED = [MANIFEST, PROCESSED, PROXIMITY, LIGHTS_QUALITY, README, SUMMARY] + [REPORTS / name for name in (
+TOUCHED = [MANIFEST, PROCESSED, PROXIMITY, LIGHTS_QUALITY, OUTAGE_REPORTS, OUTAGE_PROXIMITY, OUTAGE_QUALITY,
+           README, SUMMARY] + [REPORTS / name for name in (
     'data_quality.json', 'data_dictionary.csv', 'backend_validation.json', 'district_ranking.csv',
     'example_comparison_monthly.csv', 'offense_summary.csv', 'premise_summary.csv')]
 
@@ -127,7 +129,7 @@ def top_districts(n=10):
     return ranking, list(ranking['RPT Dist No'].head(n))
 
 
-def summary(old, new, old_top, new_top, streetlight_note):
+def summary(old, new, old_top, new_top, streetlight_note, outage_note=''):
     rows = [('Source file', old['source']['filename'], new['source']['filename']),
             ('Rows', f"{old['processed_rows']:,}", f"{new['processed_rows']:,}"),
             ('Data through', old['maximum_offense_date'][:10], new['maximum_offense_date'][:10]),
@@ -146,7 +148,8 @@ def summary(old, new, old_top, new_top, streetlight_note):
             f"**Top 10 districts now:** {', '.join(new_top)}\n\n"
             f"- Entered the top 10: {', '.join(entered) or 'none'}\n"
             f"- Left the top 10: {', '.join(left) or 'none'}\n\n"
-            f'**Streetlights:** {streetlight_note}\n')
+            f'**Streetlights:** {streetlight_note}\n'
+            + (f'\n**311 outage reports:** {outage_note}\n' if outage_note else ''))
 
 
 def streetlight_status(manifest):
@@ -160,6 +163,22 @@ def streetlight_status(manifest):
     when = datetime.fromtimestamp(updated, timezone.utc).date() if updated else 'unknown date'
     return (f"the city published a newer streetlight dataset ({entry['dataset_id']}, updated {when}). "
             'Review it before updating any streetlight layer.')
+
+
+def refresh_outages():
+    """Download current 311 outage reports; if that fails, recount from the saved copy.
+
+    Offense IDs change with each NIBRS file, so the counts are always recomputed. A failed
+    download never blocks the refresh; a failed recount does, like the streetlight step.
+    """
+    try:
+        run('src.outages --download')
+        q = json.loads(OUTAGE_QUALITY.read_text(encoding='utf-8'))
+        return f"downloaded {q['kept']:,} streetlight repair requests ({q['open']:,} open) from MyLA311."
+    except RefreshError as exc:
+        run('src.outages --offenses-only')
+        first = str(exc).splitlines()[0]
+        return f'could not download new 311 data ({first}); counts use the previous download.'
 
 
 def github_output(**values):
@@ -198,6 +217,7 @@ def apply(csv_path, info, manifest, source_updated):
         run('src.clean_data')
         run('src.validate_phase2')
         run('src.streetlights --offenses-only')
+        outage_note = refresh_outages()
         run(DASHBOARD_CHECK)
         quality =json.loads((REPORTS / 'data_quality.json').read_text(encoding='utf-8'))
         validation = json.loads((REPORTS / 'backend_validation.json').read_text(encoding='utf-8'))
@@ -210,7 +230,8 @@ def apply(csv_path, info, manifest, source_updated):
         README.write_text(replace_block(README.read_text(encoding='utf-8'), readme_block(quality, active)),
                           encoding='utf-8')
         SUMMARY.parent.mkdir(parents=True, exist_ok=True)
-        SUMMARY.write_text(summary(old_quality, quality, old_top, new_top, streetlight_status(manifest)),
+        SUMMARY.write_text(summary(old_quality, quality, old_top, new_top, streetlight_status(manifest),
+                                   outage_note),
                            encoding='utf-8')
         return quality
     except BaseException:

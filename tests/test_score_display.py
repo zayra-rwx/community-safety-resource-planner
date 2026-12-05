@@ -51,7 +51,7 @@ def evidence_app():
 
 def test_overview_table_is_compact_until_all_columns_is_on():
     at = AppTest.from_file(APP, default_timeout=300).run()
-    extra = ['Trend', 'Offenses with no listed light']  # display-only context columns
+    extra = ['Trend', 'Offenses with no listed light', 'Offenses near an open outage report']  # display-only context columns
 
     def shown():  # the data columns must still match
         columns = list(at.dataframe[0].value.columns)

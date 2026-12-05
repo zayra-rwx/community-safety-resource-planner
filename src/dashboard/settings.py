@@ -31,8 +31,8 @@ DISPLAY_COLUMNS = ['Rank', 'RPT Dist No', 'AREA NAME', 'Priority score', 'Nightt
                    'Average monthly nighttime offenses', 'Recent nighttime offenses',
                    'Valid mapped nighttime offenses']
 # Shown by default (hallmark-streamlit audit A3); "Show all columns" switches to DISPLAY_COLUMNS.
-# Months active (out of the eligible months) reads more plainly than a persistence percentage.
-COMPACT_COLUMNS = ['Rank', 'RPT Dist No', 'Priority score', 'Nighttime reported offenses', 'Active months']
+# Months active moved behind "All columns" (team, 2026-12) to make room for the streetlight context columns.
+COMPACT_COLUMNS = ['Rank', 'RPT Dist No', 'Priority score', 'Nighttime reported offenses']
 RANKED_COLUMNS = DISPLAY_COLUMNS + ['Frequency percentile', 'Persistence percentile',
                                     'Recent period start', 'Recent period end']
 # Well-known places shown instead of 'near <street>' in district labels (display only).
@@ -62,6 +62,7 @@ SORT_OPTIONS = {
     'Recent nighttime offenses, high to low': ('Recent nighttime offenses', False),
     'Valid mapped nighttime offenses, high to low': ('Valid mapped nighttime offenses', False),
     'Offenses with no listed streetlight within 150 ft, high to low': ('Offenses with no listed light', False),
+    'Offenses near an open outage report, high to low': ('Offenses near an open outage report', False),
     'Reporting district, ascending': ('RPT Dist No', True),
 }
 DEFAULT_SORT = 'Original rank (default)'

@@ -1,0 +1,29 @@
+{
+  "dataset_id": "2cy6-i7zn",
+  "request_type": "Streetlight Repair Services",
+  "source_filename": "MyLA311_streetlight_20261205.csv",
+  "source_sha256": "6df74d1c354d8acec92bb43df736e5811d86a43f6571235b75229d528b272af9",
+  "source_rows_updated_at": 1796442001,
+  "downloaded_at": "2026-12-05",
+  "radius_ft": 150,
+  "source_rows": 37757,
+  "kept": 37725,
+  "dropped_no_location": 32,
+  "dropped_outside_box": 0,
+  "open": 20631,
+  "bulk_import_cases": 7387,
+  "bulk_import_open": 3229,
+  "first_created": "2026-01-01",
+  "last_created": "2026-12-04",
+  "status_counts": {
+    "Workorder Created": 20585,
+    "Closed": 16911,
+    "Cancelled": 161,
+    "New": 37,
+    "Closed Ext-Referred": 22,
+    "In Progress": 9
+  },
+  "offenses_measured": 524277,
+  "offenses_with_open_report_within_radius": 154568,
+  "nibrs_source_sha256": "0126ae774167b9c92b4301efe24b99fca201bab319598d6ba8e5161bf99419f1"
+}
