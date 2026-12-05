@@ -51,3 +51,16 @@ def test_partial_months_mark_only_incomplete_endpoints():
     months = adapters.partial_months(pd.Timestamp('2025-01-01'), pd.Timestamp('2025-03-19'))
     assert months == [pd.Timestamp('2025-03-01')]
     assert adapters.partial_months(pd.Timestamp('2025-01-01'), pd.Timestamp('2025-01-31')) == []
+
+
+def test_default_period_is_the_last_twelve_complete_months():
+    from datetime import date
+    from src.dashboard import filtering
+    low = date(2025, 1, 1)
+    # Data through mid-November: the partial November is left out.
+    assert filtering.default_period((low, date(2026, 11, 14))) == (date(2025, 11, 1), date(2026, 10, 31))
+    # Data through a month's last day: that month is complete and included.
+    assert filtering.default_period((low, date(2026, 10, 31))) == (date(2025, 11, 1), date(2026, 10, 31))
+    # Less than twelve complete months of data: open on everything.
+    assert filtering.default_period((low, date(2025, 6, 10))) == (low, date(2025, 6, 10))
+    assert filtering.default_period(None) is None

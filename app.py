@@ -92,7 +92,8 @@ def session_memo(name, key, fn):
 
 # ------------------------------------------------------------------ state
 def defaults(bounds):
-    values = {'start': bounds[0] if bounds else None, 'end': bounds[1] if bounds else None,
+    period = filtering.default_period(bounds)  # last 12 complete months; any range back to 2025 can be chosen
+    values = {'start': period[0] if period else None, 'end': period[1] if period else None,
               'min_active': settings.DEFAULT_MIN_ACTIVE, 'top_n': settings.DEFAULT_TOP_N,
               'sort': settings.DEFAULT_SORT, 'active_district': None, 'evidence_select': None,
               'compare_select': [], 'show_all_columns': False}

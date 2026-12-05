@@ -69,6 +69,10 @@ and `reports/phase2/data_dictionary.csv`. The raw CSV is not needed to run it.
 
 ## Dashboard views
 
+The dashboard opens on the **last 12 complete months** of data. A partial newest month is
+left out so every month compares like with like. Any range back to January 1, 2025 can be
+chosen in the sidebar. The data-scope numbers above and the saved reports use the full range.
+
 - **Priority Overview:** ranked districts, totals, an approximate offense map, and
   the worklist CSV and metadata downloads. Two context columns sit beside the score
   and never change it: **No listed light** (offenses with no streetlight on the city
