@@ -165,7 +165,7 @@ def test_evidence_map_layers_are_controlled_from_the_legend():
         assert layers[name].get('visible', True) is True  # District Evidence starts with every layer on
     layout = json.loads(spec)['layout']
     assert layout['legend']['itemclick'] == 'toggle' and layout['legend']['itemdoubleclick'] == 'toggleothers'
-    assert layout['uirevision'] == 'map_evidence'  # legend choices survive redraws
+    assert layout['uirevision'].startswith('map_evidence:')  # legend and view survive redraws, reset per district
 
 
 def test_score_and_ranks_are_identical_without_streetlights(monkeypatch):
@@ -271,3 +271,14 @@ def test_map_hover_says_unknown_power_for_asbuilt():
     from src.dashboard import mapping
     spec = mapping.map_figure(cells, 'Title', 'Period', lights=points).to_json()
     assert '"Unknown"' in spec and '"Powered (city record)"' in spec
+
+
+def test_far_away_records_are_left_out_of_spots_as_location_errors():
+    # Regression: two Downtown (0182) records geocoded near Santa Monica formed a false "spot 1".
+    from src.analysis import load_processed, nighttime_offenses, Filters
+    mapped = nighttime_offenses(load_processed(), Filters(start='2026-01-01', districts=('0182',)), mapped_only=True)
+    misplaced = lights_view.likely_misplaced(mapped)
+    assert mapped.loc[misplaced, 'LON'].min() < -118.4  # the Santa Monica-area records are caught
+    assert misplaced.sum() < 0.02 * len(mapped)         # and almost nothing else
+    spots = lights_view.assessment_spots(mapped, lights_view.load(), decimals=3)
+    assert spots.empty or spots['lon'].between(-118.30, -118.22).all()

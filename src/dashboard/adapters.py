@@ -135,16 +135,22 @@ def zero_night_districts(universe):
     return int(universe['Nighttime reported offenses'].eq(0).sum()) if len(universe) else 0
 
 
+def fmt_date(value):
+    """The one on-screen date format: 'Nov 1, 2025' (no zero padding)."""
+    t = pd.Timestamp(value)
+    return f'{t:%b} {t.day}, {t.year}'
+
+
 def recent_label(start, end):
     if start is None or pd.isna(start):
         return 'No complete months'
-    return f'{pd.Timestamp(start):%b %d, %Y} - {pd.Timestamp(end):%b %d, %Y}'
+    return f'{fmt_date(start)} to {fmt_date(end)}'
 
 
 def period_label(start, end):
     if start is None or end is None or pd.isna(start) or pd.isna(end) or pd.Timestamp(end) < pd.Timestamp(start):
         return 'No valid period'
-    return f'{pd.Timestamp(start):%b %d, %Y} - {pd.Timestamp(end):%b %d, %Y}'
+    return f'{fmt_date(start)} to {fmt_date(end)}'
 
 
 def partial_months(start, end):
@@ -236,26 +242,21 @@ def score_sentence(row):
     if p['score'] == 0:
         return 'Score 0: no nighttime reported offenses in this selection, so the district is not prioritized.'
     active, eligible = int(row['Active months']), int(row['Eligible months'])
-    text = (f"**Score {p['score']:.1f}** = **{p['volume']:.1f}** of {p['volume_max']:.0f} points for nighttime "
-            f"volume (percentile {p['frequency_pct']:.0%}; 100% is the busiest) + **{p['persistence']:.1f}** of "
-            f"{p['persistence_max']:.0f} points for persistence (percentile {p['persistence_pct']:.0%}; active "
-            f"{active} of {eligible} months).")
+    busiest = ' (the busiest district)' if p['frequency_pct'] >= 1 else ''
+    text = (f"**Score {p['score']:.2f}** = **{p['volume']:.2f}** of {p['volume_max']:.0f} points for volume, how "
+            f"many nighttime offenses{busiest} + **{p['persistence']:.2f}** of {p['persistence_max']:.0f} points "
+            f"for regularity, offenses in {active} of {eligible} months.")
     if active == eligible and p['persistence_pct'] < 0.99:
-        text += (' Many districts are also active every month and they share the top persistence rank, so a '
-                 'perfect record earns only part of the 40 points.')
+        text += (' Many districts also had offenses every month and tie on regularity, so a perfect record '
+                 'earns only part of the 40 points.')
     return text
 
 
 def evidence_sentence(row, period, label=None):
     """Deterministic, non-causal summary sentence built from returned values."""
-    count = int(row['Nighttime reported offenses'])
-    active, eligible = int(row['Active months']), int(row['Eligible months'])
-    noun = 'offense' if count == 1 else 'offenses'
     label = label or f"{row['RPT Dist No']} ({area_label(row['AREA NAME'])})"
-    return (f"Reporting district {label} had {count:,} "
-            f"nighttime reported {noun} during {period}, with at least one in {active} of {eligible} "
-            f"eligible calendar months. It holds original rank {int(row['Rank']):,} among all districts "
-            "after non-district filters. This describes reported-offense patterns only, not lighting conditions.")
+    # One line: the figures below already give rank, score, offenses and months.
+    return f"**{label}**, {period}. Reported offenses only, not lighting conditions."
 
 
 # ---------------------------------------------------------------- comparison

@@ -19,7 +19,7 @@ def test_labels_appear_across_page_but_not_in_map_hover():
 
     at.selectbox(key='evidence_select').select(code).run()
     assert not at.exception
-    assert any(f'{label} had' in m.value for m in at.markdown)
+    assert any(f'**{label}**' in m.value for m in at.markdown)
     charts = [c.proto.spec for c in at.get('plotly_chart')]
     assert any(near in spec for spec in charts)
     for spec in charts:

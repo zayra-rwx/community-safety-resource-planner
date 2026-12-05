@@ -40,6 +40,27 @@ def date_bounds(full_max):
     return (low, high) if high >= low else None
 
 
+DEFAULT_MONTHS = 12
+
+
+def default_period(bounds, months=DEFAULT_MONTHS):
+    """(start, end) the dashboard opens on: the last ``months`` complete calendar months in the data.
+
+    A trailing partial month is left out so every month in the default compares like with like
+    (the newest LAPD month is usually partial). Twelve months cover every season, including the
+    longest nights. Falls back to the full bounds when the data holds less than that.
+    """
+    if bounds is None:
+        return None
+    low, high = bounds
+    high_ts = pd.Timestamp(high)
+    end = high_ts if (high_ts + pd.Timedelta(days=1)).day == 1 else high_ts.replace(day=1) - pd.Timedelta(days=1)
+    start = end.replace(day=1) - pd.DateOffset(months=months - 1)
+    if end.date() < low or start.date() < low:
+        return bounds
+    return start.date(), end.date()
+
+
 def date_errors(start, end, bounds):
     """Reject reversed or out-of-scope inclusive date inputs. Empty list = valid."""
     if bounds is None:
@@ -50,9 +71,9 @@ def date_errors(start, end, bounds):
         errors.append('Select both a start and an end date.')
         return errors
     if start < low or start > high:
-        errors.append(f'Start date must be between {low:%B %d, %Y} and {high:%B %d, %Y}.')
+        errors.append(f'Start date must be between {low:%b} {low.day}, {low.year} and {high:%b} {high.day}, {high.year}.')
     if end < low or end > high:
-        errors.append(f'End date must be between {low:%B %d, %Y} and {high:%B %d, %Y}.')
+        errors.append(f'End date must be between {low:%b} {low.day}, {low.year} and {high:%b} {high.day}, {high.year}.')
     if start > end:
         errors.append('Start date is after end date; choose a start on or before the end.')
     return errors

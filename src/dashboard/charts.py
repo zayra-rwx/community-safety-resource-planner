@@ -93,14 +93,14 @@ def comparison_panels(table, period, names=None):
     labels = [f"{(names or {}).get(d, d)} (rank {r:,})" for d, r in zip(table['RPT Dist No'], table['Rank'])]
     eligible = int(table['Eligible months'].iloc[0])
     fig = make_subplots(rows=1, cols=2, shared_yaxes=True, horizontal_spacing=0.14,
-                        subplot_titles=('Nighttime offenses', f'Active months (of {eligible})'))
+                        subplot_titles=('Nighttime offenses', f'Months with offenses (of {eligible})'))
     fig.add_trace(go.Bar(x=table['Nighttime reported offenses'], y=labels, orientation='h', marker_color=SINGLE,
                          text=[f'{v:,}' for v in table['Nighttime reported offenses']], textposition='outside',
                          cliponaxis=False, hovertemplate='%{y}<br>%{x:,d} nighttime reported offenses<extra></extra>'),
                   row=1, col=1)
     fig.add_trace(go.Bar(x=table['Active months'], y=labels, orientation='h', marker_color=SINGLE,
                          text=[f'{v:,} / {eligible}' for v in table['Active months']], textposition='outside',
-                         cliponaxis=False, hovertemplate='%{y}<br>%{x:,d} active months<extra></extra>'),
+                         cliponaxis=False, hovertemplate='%{y}<br>%{x:,d} months with offenses<extra></extra>'),
                   row=1, col=2)
     fig.update_yaxes(autorange='reversed', automargin=True)
     fig.update_xaxes(rangemode='tozero', tickformat=',d')
@@ -115,14 +115,14 @@ def comparison_panels(table, period, names=None):
 
 def score_bar(parts):
     """One stacked bar on a 0-100 scale: the volume part, the persistence part, and the unearned rest."""
-    segments = [('Nighttime volume', parts['volume'], parts['volume_max'], SINGLE),
-                ('Persistence', parts['persistence'], parts['persistence_max'], SERIES[3])]
+    segments = [('Volume', parts['volume'], parts['volume_max'], SINGLE),
+                ('Regularity', parts['persistence'], parts['persistence_max'], SERIES[3])]
     fig = go.Figure()
     for name, value, most, color in segments:
         fig.add_trace(go.Bar(x=[value], y=[''], orientation='h', name=name, marker_color=color,
-                             text=[f'{name} {value:.1f} / {most:.0f}'], textposition='inside',
+                             text=[f'{name} {value:.2f} / {most:.0f}'], textposition='inside',
                              insidetextanchor='middle', textfont=dict(color=T['accent-ink']),
-                             hovertemplate=f'{name}: %{{x:.1f}} of {most:.0f} points<extra></extra>'))
+                             hovertemplate=f'{name}: %{{x:.2f}} of {most:.0f} points<extra></extra>'))
     fig.add_trace(go.Bar(x=[max(100 - parts['volume'] - parts['persistence'], 0)], y=[''], orientation='h',
                          name='Not earned', marker_color=T['rule-2'], hoverinfo='skip'))
     fig.update_layout(barmode='stack', height=90, margin=dict(l=0, r=0, t=6, b=24), showlegend=False,
@@ -133,4 +133,7 @@ def score_bar(parts):
 
 
 def percent(value):
-    return 'N/A' if value is None or pd.isna(value) else f'{value:.1%}'
+    """One decimal, except near the ends, so 99.97% never shows as 100.0% (or 0.03% as 0.0%)."""
+    if value is None or pd.isna(value):
+        return 'N/A'
+    return f'{value:.2%}' if 0 < value < 0.001 or 0.999 < value < 1 else f'{value:.1%}'

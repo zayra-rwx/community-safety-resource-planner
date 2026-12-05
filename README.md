@@ -69,8 +69,16 @@ and `reports/phase2/data_dictionary.csv`. The raw CSV is not needed to run it.
 
 ## Dashboard views
 
+The dashboard opens on the **last 12 complete months** of data. A partial newest month is
+left out so every month compares like with like. Any range back to January 1, 2025 can be
+chosen in the sidebar. The data-scope numbers above and the saved reports use the full range.
+
 - **Priority Overview:** ranked districts, totals, an approximate offense map, and
-  the worklist CSV and metadata downloads.
+  the worklist CSV and metadata downloads. Two context columns sit beside the score
+  and never change it: **No listed light** (offenses with no streetlight on the city
+  list within 150 ft) and **Open outage** (offenses within 150 ft of a streetlight
+  repair request still open in MyLA311; 2026 requests only, see
+  [technical notes](docs/technical-notes.md)).
 - **District Evidence:** one district's monthly counts, persistence, offense and
   premise composition, how many offenses have no listed streetlight within 150 ft,
   a map of offenses with nearby streetlights, and **spots to check on site**: the

@@ -90,6 +90,11 @@ def lights_near_offenses(lights, cells, decimals, reach=NEAR_CELLS, cap=MAX_MAP_
     """
     if lights is None or cells is None or cells.empty:
         return None
+    return points_near_cells(lights.points, cells, decimals, reach, cap, tiebreak='SLID')
+
+
+def points_near_cells(points, cells, decimals, reach=NEAR_CELLS, cap=MAX_MAP_LIGHTS, tiebreak=None):
+    """Rows of ``points`` (lat/lon) within ``reach`` map cells of any offense cell, busiest cells first."""
     scale = 10 ** decimals
     cell_lat = (cells['lat'].astype(float) * scale).round().astype('int64').to_numpy()
     cell_lon = (cells['lon'].astype(float) * scale).round().astype('int64').to_numpy()
@@ -100,10 +105,11 @@ def lights_near_offenses(lights, cells, decimals, reach=NEAR_CELLS, cap=MAX_MAP_
         'lon_i': [lo + j for lo in cell_lon for _ in offsets for j in offsets],
         'priority': [w for w in weight for _ in offsets for _ in offsets],
     }).groupby(['lat_i', 'lon_i'], as_index=False)['priority'].max()
-    p = lights.points
+    p = points
     keyed = p.assign(lat_i=(p['lat'] * scale).round().astype('int64'), lon_i=(p['lon'] * scale).round().astype('int64'))
     shown = keyed.merge(near, on=['lat_i', 'lon_i'], how='inner')
-    shown = shown.sort_values(['priority', 'SLID'], ascending=[False, True]).head(cap)
+    order = ['priority'] + ([tiebreak] if tiebreak else [])
+    shown = shown.sort_values(order, ascending=[False] + [True] * (len(order) - 1), kind='stable').head(cap)
     return shown.drop(columns=['lat_i', 'lon_i', 'priority'])
 
 
@@ -124,6 +130,29 @@ def _mode(series):
     return sorted(counts.index[counts.eq(counts.max())])[0]
 
 
+MISPLACED_MIN_MILES = 1.0
+MISPLACED_SPREAD = 4  # times the distance within which 90% of the district's offenses fall
+
+
+def likely_misplaced(mapped):
+    """Offenses recorded far from the rest of their district: likely location errors in the source.
+
+    Example: two 0182 (Downtown) records at "S Hill St & W 11th St" carry coordinates near Santa Monica.
+    Far away they have no listed light nearby, so they formed a false spot. A record counts as misplaced
+    when it is over MISPLACED_MIN_MILES from its district's median point and over MISPLACED_SPREAD times
+    the district's 90th-percentile distance. Used for spots only; counts and scores keep every record.
+    """
+    from ..streetlights import to_feet
+    district = (mapped['RPT Dist No'].astype(str) if 'RPT Dist No' in mapped
+                else pd.Series('one district', index=mapped.index))
+    lat, lon = mapped['LAT'].astype(float), mapped['LON'].astype(float)
+    centre = pd.DataFrame({'lat': lat, 'lon': lon}).groupby(district.to_numpy()).transform('median')
+    gap = to_feet(lat, lon) - to_feet(centre['lat'], centre['lon'])
+    miles = pd.Series((gap ** 2).sum(axis=1) ** 0.5 / 5280, index=mapped.index)
+    spread = miles.groupby(district.to_numpy()).transform(lambda s: s.quantile(0.9))
+    return miles.gt(MISPLACED_MIN_MILES) & miles.gt(MISPLACED_SPREAD * spread)
+
+
 def assessment_spots(mapped, lights, decimals, top=5, minimum=2):
     """Map cells in a district where several nighttime offenses had no listed light within the radius.
 
@@ -134,6 +163,7 @@ def assessment_spots(mapped, lights, decimals, top=5, minimum=2):
     """
     if lights is None or mapped is None or mapped.empty:
         return None
+    mapped = mapped.loc[~likely_misplaced(mapped)]
     joined = mapped.join(lights.proximity, on='UniqueNIBRNo', how='inner')
     dark = joined.loc[joined[WITHIN].eq(0)]
     if dark.empty:
@@ -160,7 +190,7 @@ def assessment_spots(mapped, lights, decimals, top=5, minimum=2):
 def source_line(lights):
     q = lights.quality
     updated = pd.Timestamp(q['source_rows_updated_at'], unit='s') if q.get('source_rows_updated_at') else None
-    when = f'{updated:%B} {updated.day}, {updated.year}' if updated is not None else 'date unknown'
+    when = f'{updated:%b} {updated.day}, {updated.year}' if updated is not None else 'date unknown'
     return f"City of Los Angeles STLIGHT dataset ({q['kept']:,} listed streetlights, updated {when})"
 
 
