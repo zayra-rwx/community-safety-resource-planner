@@ -1,7 +1,8 @@
 # Community Safety Resource Planner: Streetlight Assessment
 
 - **Live app:** https://community-safety-resource-planner-dso576.streamlit.app/ (no sign-in needed)
-- **Demo video (4:05, with subtitles):** https://drive.google.com/file/d/11IM9l-sum0Tx78rnS_JavcsQW43WmbPW/view?usp=sharing
+- **Demo video:** https://uscedu-my.sharepoint.com/:v:/g/personal/jiatongy_usc_edu/IQC8gSWsIfIJQ7wyvWGkOpJIASDH6_kawtxu2hCkxE03kSA?e=Bu29cf
+- **Response letter (final submission):** [docs/response-letter.md](docs/response-letter.md)
 
 ## Intended users and decision
 
@@ -121,6 +122,8 @@ so import `RPT Dist No` as text to retain leading zeros.
 | `audits/<name>/`, `change-requests.md` | Individual Module 9 audits and the shared change requests |
 | `BUILD_SPEC.md`, `project-start.md`, `members.md` | Project specification, vision and team |
 | `docs/technical-notes.md` | Deployment, metric definitions, backend API and earlier workflow |
+| `docs/response-letter.md` | Final response letter: feedback, agent and skill, checks, tests, contributions |
+| `docs/agent/`, `docs/refresh-reviews/` | Skill audit, agent decision log and the refresh-reviewer's reviews |
 
 ## Skill and agent in our workflow
 
