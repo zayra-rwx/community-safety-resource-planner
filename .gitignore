@@ -11,3 +11,6 @@ outputs/
 # Personal work kept locally, not part of the dashboard
 nibrs_exploration.ipynb
 report/
+# Folders Codex creates on its own; not part of the project
+.agents/
+.codex/
