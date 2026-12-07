@@ -1,7 +1,7 @@
 # Community Safety Resource Planner: Streetlight Assessment
 
 - **Live app:** https://community-safety-resource-planner-dso576.streamlit.app/ (no sign-in needed)
-- **Demo video:** https://uscedu-my.sharepoint.com/:v:/g/personal/jiatongy_usc_edu/IQC8gSWsIfIJQ7wyvWGkOpJIASDH6_kawtxu2hCkxE03kSA?e=Bu29cf
+- **Demo video:** (6:02) https://uscedu-my.sharepoint.com/:v:/g/personal/jiatongy_usc_edu/IQC8gSWsIfIJQ7wyvWGkOpJIASDH6_kawtxu2hCkxE03kSA?e=Bu29cf
 - **Response letter (final submission):** [docs/response-letter.md](docs/response-letter.md)
 
 ## Intended users and decision
