@@ -12,7 +12,7 @@ from .streetlights import power_label
 from .style import FONT, SEQUENTIAL, T
 
 CELL_COLUMNS = ['lat', 'lon', 'offenses', 'districts', 'district_list', 'first_month', 'last_month']
-LIGHT_UNKNOWN = '#7d8796'  # grey: city record says nothing about power
+LIGHT_UNKNOWN = '#a9b4c4'  # light cool grey: city record says nothing about power; lighter than basemap dots
 LIGHT_POWERED = '#e0a800'  # yellow: city record "Energized"
 SPOT_COLOR = '#e8590c'  # orange: distinct from the blue offense scale, white numbers stay readable
 
@@ -109,7 +109,7 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
     fig = go.Figure()
     if lights is not None and not lights.empty:
         power = lights['STATUS'].map(power_label)
-        for is_unknown, color, size, opacity in [(True, LIGHT_UNKNOWN, 4, 0.55), (False, LIGHT_POWERED, 6, 0.9)]:
+        for is_unknown, color, size, opacity in [(True, LIGHT_UNKNOWN, 5, 0.9), (False, LIGHT_POWERED, 6, 0.95)]:
             layer = lights.loc[power.eq('Unknown') == is_unknown]
             if layer.empty:
                 continue
@@ -134,7 +134,7 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
             legendrank=5, showlegend=True, customdata=list(zip(reported, outages['status'].fillna('Open'))),
             hovertemplate='<b>Open streetlight repair request</b> (MyLA311)<br>Reported: %{customdata[0]}<br>'
                           'Status: %{customdata[1]}<extra></extra>',
-            marker=dict(size=5, color=OUTAGE_COLOR, opacity=0.7)))
+            marker=dict(size=8, color=OUTAGE_COLOR, opacity=0.9)))
     hover = ('<b>%{customdata[0]:,} nighttime reported offenses</b> (approximate cell)<br>'
              'Reporting district(s): %{customdata[1]}<br>'
              'Months with records: %{customdata[2]} to %{customdata[3]}<br>'
@@ -147,9 +147,12 @@ def map_figure(cells, title, period, lights=None, spots=None, show_offenses=True
         fig.add_trace(go.Scattermap(
             lat=cells['lat'], lon=cells['lon'], mode='markers', customdata=custom, hovertemplate=hover,
             name=LEGEND_OFFENSES, uid='offenses', legendrank=1, showlegend=True,
-            marker=dict(size=size, color=cells['offenses'], colorscale=[[i / 4, c] for i, c in enumerate(SEQUENTIAL)],
+            # Ramp starts one step brighter and tops out at the 99th percentile, so one very busy cell
+            # can't push every ordinary cell into the darkest blue on the dark basemap.
+            marker=dict(size=size, color=cells['offenses'], colorscale=[[i / 3, c] for i, c in enumerate(SEQUENTIAL[1:])],
+                        cmin=1, cmax=max(float(cells['offenses'].quantile(0.99)), 2.0),
                         # Horizontal, under the map: a side colorbar took ~70 px and clipped the map's right edge.
-                        opacity=0.75, colorbar=dict(
+                        opacity=0.85, colorbar=dict(
                             orientation='h', x=0, xanchor='left', y=-0.015, yanchor='top', len=0.7, thickness=10,
                             title=dict(text='Offenses per cell', side='top', font=dict(size=11, color=T['muted'])),
                             tickfont=dict(size=11, color=T['muted']), outlinewidth=0))))
