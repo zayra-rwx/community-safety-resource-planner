@@ -63,7 +63,7 @@ Inter, 6-8px radius; no sidebar; top navigation; horizontal filter toolbar). Rep
 **Result:** 95 tests pass (90 earlier plus 5 layout tests). Lint 0 FAIL. No sidebar, no horizontal scroll
 and no exceptions at 1440x900 and 1920x1080 in all four sections. Data load check passes.
 
-## Final decision: original layout restored (2026-12-01)
+## Original layout restored (2026-12-01, later changed: see row 24)
 
 | # | Suggestion | Decision | Why | Evidence |
 | --- | --- | --- | --- | --- |
@@ -71,6 +71,12 @@ and no exceptions at 1440x900 and 1920x1080 in all four sections. Data load chec
 
 The skill's useful output kept in the app is the audit-driven density and score work (rows 2-6). The two
 whole-look passes are documented here as tried and declined.
+
+## Final decision: Midnight redesign merged (2026-12-04)
+
+| # | Suggestion | Decision | Why | Evidence |
+| --- | --- | --- | --- | --- |
+| 24 | Adopt Jiatong's Midnight redesign, built with the same skill | **Accepted (changed our mind on row 23)** | After the density fixes were in, the team reviewed the Midnight redesign and merged it because it puts the city map and the conclusions first. Scores and ranks are unchanged, and all tests pass. This is the layout the live app shows. | PR #4, merged 2026-12-04 (merge commit `b6635f1`; UI commit `9879209`) |
 
 ## Refresh-reviewer agent, first run (2026-12-01)
 
